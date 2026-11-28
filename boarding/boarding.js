@@ -462,7 +462,7 @@
     var defaire = u && u.k === k && t - u.t < 300 ? lien("undo", "Undo") : "";
     // à bord (avion trouvé) : toutes les étapes au sol sont faites
     if (v.hx) return bloc("On board", (v.rg ? "Aircraft " + esc(v.rg) + " · " : "") + "take-off expected " + hm(dep, v.oz), "");
-    if (v.abp) return bloc("On board ✓", "Waiting for the pilots to switch on the transponder (usually when taxiing) to identify your aircraft" + (v.rg ? " " + esc(v.rg) : "") + ".", "");
+    if (v.abp) return bloc("On board ✓", "Waiting for the pilots to switch on the transponder (usually when taxiing) to identify your aircraft" + (v.rg ? " " + esc(v.rg) : "") + "." + (roule && roule.k === k ? " Keep the app open while taxiing: we match the aircraft moving with you." : ""), "");
     // dans la file de sécurité
     if (q && q.k === k && niv < 2) {
       return bloc("In the security queue", "Since " + new Date(q.t0 * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + (locOn() ? " · we'll notice when you've moved on" : ""), bt("fin", "I'm through security") + lien("annuler", "Not in the queue"));
@@ -725,6 +725,7 @@
         fin();
         if (!r.ok) { toast(r.error || "No aircraft found next to you.", false); return; }
         avancer(cleV(v), 4);
+        rouler(v);
         if (r.attente) toast("You're on board ✓ We'll identify your aircraft as soon as the pilots switch on its transponder (usually when taxiing).", true);
         else toast("Your aircraft: " + (r.rg || "found") + (r.t ? " (" + r.t + ")" : "") + (r.m != null ? ", " + r.m + " m from you." : "."), true);
         afficherVols(r);
@@ -736,6 +737,26 @@
     }, true);
   }
 
+
+  // ---- preuve par le mouvement : pendant le roulage, l'avion qui bouge avec le téléphone est le bon (écran allumé, 20 min au plus) ----
+  var roule = null;
+  function rouler(v) {
+    if (!navigator.geolocation || roule) return;
+    var k = cleV(v), debut = Date.now(), dernierEnvoi = 0, prec = null;
+    roule = { k: k, id: navigator.geolocation.watchPosition(function (p) {
+      var t = Date.now(), c = p.coords;
+      if (t - debut > 20 * 60000) return arreter();
+      var vit = c.speed != null && c.speed >= 0 ? c.speed : prec ? distKm(prec.la, prec.lo, c.latitude, c.longitude) * 1000 / Math.max(1, (t - prec.t) / 1000) : 0;
+      prec = { la: c.latitude, lo: c.longitude, t: t };
+      if (vit < 1.5 || t - dernierEnvoi < 5000) return;
+      dernierEnvoi = t;
+      AVIATOR.appel({ action: "boarding.roule", jeton: jeton, n: String(v.n).replace(/\s/g, ""), d: v.d, la: c.latitude, lo: c.longitude }).then(function (r) {
+        if (r && r.confirme) { toast("Aircraft confirmed: " + (r.rg || "it") + " is moving with you ✓", true); charger(); }
+        if (r && r.fin) arreter();
+      }).catch(function () {});
+    }, function () {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }) };
+    function arreter() { if (roule) { navigator.geolocation.clearWatch(roule.id); roule = null; } }
+  }
 
   // ---- partager le vol : lien public en lecture seule ----
   function partager(v, btn) {
@@ -1360,7 +1381,7 @@
   }, 120000);
 
   // ---- nouvelle version en ligne → rechargement (l'app épinglée sur l'écran d'accueil garde parfois l'ancienne page)
-  var VERSION = "46";
+  var VERSION = "47";
   function verifierVersion() {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (o) {
       if (o && o.v && String(o.v) !== VERSION && lsLire("boarding-rechargee") !== String(o.v)) { lsEcrire("boarding-rechargee", String(o.v)); location.reload(); }

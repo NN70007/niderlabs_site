@@ -191,6 +191,7 @@ function route_(req) {
   if (a === 'boarding.effacer') return compteEffacer_(req.jeton, req.confirme === true);
   // Partage d'un vol : lien public en lecture seule (heure d'arrivée, retard, tapis), sans compte
   if (a === 'boarding.partager') return boardingPartager_(req.jeton, String(req.n || ''), String(req.d || ''), req.p);
+  if (a === 'boarding.roule') return boardingRoule_(req.jeton, String(req.n || ''), String(req.d || ''), Number(req.la), Number(req.lo));
   if (a === 'boarding.etape') return boardingEtape_(req.jeton, String(req.n || ''), String(req.d || ''), Number(req.e), req.m);
   if (a === 'boarding.voir') return boardingVoir_(String(req.s || ''));
 
@@ -1912,6 +1913,38 @@ function abordReessayer_(cle) {
   if (c0) { abordRetenir_(rec, c0); props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
   if (now - f.abp.t > 3600 || (envol && !f.rg)) { delete f.abp; props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
   return false;
+}
+/** Preuve par le mouvement : pendant le roulage, l'avion qui reste collé à la position du téléphone (3 mesures) est le bon. Positions jamais gardées. */
+function boardingRoule_(jeton, n, d, la, lo) {
+  var p = proprioDuJeton_(jeton), b = boardingDe_(p.row);
+  n = n.toUpperCase().replace(/\s/g, '');
+  var v = b.v.filter(function (x) { return x.n === n && x.d === d; })[0];
+  if (!v || !isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return { ok: true, fin: true };
+  var props = PropertiesService.getScriptProperties(), k = 'bv:' + n + ':' + d, rec = null;
+  try { rec = JSON.parse(props.getProperty(k) || 'null'); } catch (e) {}
+  if (!rec || !rec.f) return { ok: true, fin: true };
+  var f = rec.f;
+  if (f.abc || f.tk || f.atk) return { ok: true, fin: true, confirme: !!f.abc, rg: f.rg || '' };
+  var c = CacheService.getScriptCache(), ck = 'rl:' + n + ':' + d, cpt = {};
+  if (c.get(ck + ':t')) return { ok: true };
+  c.put(ck + ':t', '1', 4);
+  try { cpt = JSON.parse(c.get(ck) || '{}'); } catch (e) { cpt = {}; }
+  var off = String(f.rg || '').toUpperCase();
+  var pres = adsAutour_(Math.round(la * 10000) / 10000, Math.round(lo * 10000) / 10000, 1).filter(function (x) {
+    return x.gs > 2 && !vehiculeSol_(x) && cieOk_(f, x.cs) && (!off || f.abm || String(x.rg || '').toUpperCase() === off) && distKm_(la, lo, x.la, x.lo) < 0.08;
+  });
+  Object.keys(cpt).forEach(function (h) { if (!pres.some(function (x) { return x.hx === h; })) cpt[h].r = 0; });   // il faut des mesures d'affilée
+  pres.forEach(function (x) { var o = cpt[x.hx] || { n: 0, r: 0, rg: x.rg || '', t: x.t || '' }; o.n++; o.r++; cpt[x.hx] = o; });
+  c.put(ck, JSON.stringify(cpt), 1800);
+  var ok3 = Object.keys(cpt).filter(function (h) { return cpt[h].r >= 3; });
+  if (ok3.length === 1) {
+    var h = ok3[0];
+    abordRetenir_(rec, { hx: h, rg: cpt[h].rg });
+    rec.f.abc = Math.round(Date.now() / 1000);
+    props.setProperty(k, JSON.stringify(rec)); abordListe_(n + ':' + d, false); c.remove(ck);
+    return { ok: true, fin: true, confirme: true, rg: rec.f.rg || '', t: cpt[h].t };
+  }
+  return { ok: true, suivi: pres.length };
 }
 function abordTick_() {
   var c = CacheService.getScriptCache();

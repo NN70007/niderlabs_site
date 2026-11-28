@@ -801,6 +801,12 @@ console.log('Boarding : « I\'m on board » avant l\'allumage du transpondeur');
   const f = JSON.parse(bo.props[k]).f;
   ok(f.hx === '4d00bb' && f.rg === 'LX-LGU' && !f.abp, 'le bon avion (celui qui vient d\'allumer son transpondeur), position effacée');
   ok(JSON.parse(bo.props['abp:liste']).length === 0, 'liste des relances vidée');
+  // preuve par le mouvement : l'avion qui roule avec le téléphone remplace un avion deviné
+  avions = [{ hex: '4d00cc', r: 'LX-LGV', t: 'B738', flight: 'LGL8803', lat: LA, lon: LO, alt_baro: 'ground', gs: 12, seen: 0, category: 'A3' },
+    { hex: '4d00dd', r: 'LX-LGW', t: 'B738', flight: 'LGL1234', lat: LA + 0.01, lon: LO, alt_baro: 'ground', gs: 12, seen: 0, category: 'A3' }];
+  let rr;
+  for (let i = 0; i < 3; i++) { bo.cache['rl:LG8803:' + d + ':t'] && delete bo.cache['rl:LG8803:' + d + ':t']; rr = bo.post({ action: 'boarding.roule', jeton: o.jeton, n: 'LG8803', d: d, la: LA + i * 0.0003, lo: LO }); avions[0].lat += 0.0003; }
+  ok(rr.confirme && rr.rg === 'LX-LGV' && JSON.parse(bo.props[k]).f.hx === '4d00cc' && JSON.parse(bo.props[k]).f.abc, 'roulage : 3 mesures collées → avion confirmé (et remplace le deviné)');
 }
 
 console.log('\n' + n + ' vérifications réussies.');
