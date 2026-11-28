@@ -189,7 +189,8 @@ function route_(req) {
   if (a === 'boarding.delier') return compteDelier_(req.jeton, String(req.ref || ''));
   if (a === 'boarding.effacer') return compteEffacer_(req.jeton, req.confirme === true);
   // Partage d'un vol : lien public en lecture seule (heure d'arrivée, retard, tapis), sans compte
-  if (a === 'boarding.partager') return boardingPartager_(req.jeton, String(req.n || ''), String(req.d || ''));
+  if (a === 'boarding.partager') return boardingPartager_(req.jeton, String(req.n || ''), String(req.d || ''), req.p);
+  if (a === 'boarding.etape') return boardingEtape_(req.jeton, String(req.n || ''), String(req.d || ''), Number(req.e), req.m);
   if (a === 'boarding.voir') return boardingVoir_(String(req.s || ''));
 
   // Actions avec session : l'utilisateur est relu dans l'onglet Acces à CHAQUE demande
@@ -2276,19 +2277,35 @@ function meteoPrevue_(lat, lon, t) {
 }
 
 /* ----- Boarding : partage d'un vol (lien public, lecture seule, expire 1 jour après l'arrivée) ----- */
-function boardingPartager_(jeton, n, d) {
+function prenomPartage_(x) { return String(x == null ? '' : x).replace(/[<>&"'\u0000-\u001f]/g, '').trim().split(/\s+/)[0].slice(0, 20); }
+function boardingPartager_(jeton, n, d, prenom) {
   var p = proprioDuJeton_(jeton), b = boardingDe_(p.row);
   n = n.toUpperCase().replace(/\s/g, '');
   var v = b.v.filter(function (x) { return x.n === n && x.d === d; })[0];
   if (!v) throw refus_('Flight not found.', 'introuvable');
-  var props = PropertiesService.getScriptProperties();
-  if (v.sh) { var ex = props.getProperty('shr:' + v.sh); if (ex) return { ok: true, s: v.sh }; }
+  var props = PropertiesService.getScriptProperties(), pr = prenomPartage_(prenom);
+  if (v.sh) { var ex = props.getProperty('shr:' + v.sh); if (ex) { if (pr) { var o0 = JSON.parse(ex); o0.p = pr; props.setProperty('shr:' + v.sh, JSON.stringify(o0)); } return { ok: true, s: v.sh }; } }
   var s = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   var exp = Date.parse(d + 'T00:00:00Z') / 1000 + 4 * 86400;
-  props.setProperty('shr:' + s, JSON.stringify({ n: v.n, d: v.d, o: v.o || '', exp: exp }));
+  var et = { n: v.n, d: v.d, o: v.o || '', exp: exp }; if (pr) et.p = pr;
+  props.setProperty('shr:' + s, JSON.stringify(et));
   v.sh = s;
   proprioEcrire_(p, b);
   return { ok: true, s: s };
+}
+/** Étapes du voyageur (1 aéroport, 2 sécurité passée, 3 porte/embarquement, 4 à bord) envoyées au lien de partage — rien sans partage, jamais la position. */
+function boardingEtape_(jeton, n, d, e, m) {
+  var p = proprioDuJeton_(jeton), b = boardingDe_(p.row);
+  n = n.toUpperCase().replace(/\s/g, '');
+  var v = b.v.filter(function (x) { return x.n === n && x.d === d; })[0];
+  if (!v || !v.sh || !(e >= 0 && e <= 4)) return { ok: true, partage: false };
+  var props = PropertiesService.getScriptProperties(), raw = props.getProperty('shr:' + v.sh);
+  if (!raw) return { ok: true, partage: false };
+  var sh = JSON.parse(raw), et = sh.et || {}, now = Math.round(Date.now() / 1000);
+  for (var i = 1; i <= 4; i++) { if (i > e) delete et[i]; else if (i === e && !et[i]) et[i] = now; }
+  if (e >= 2 && Number(m) > 0 && Number(m) <= 180) sh.m = Math.round(Number(m)); else if (e < 2) delete sh.m;
+  sh.et = et; props.setProperty('shr:' + v.sh, JSON.stringify(sh));
+  return { ok: true, partage: true };
 }
 function boardingVoir_(s) {
   if (!/^[0-9a-f]{16}$/.test(s)) throw refus_('This link is not valid.', 'lien');
@@ -2302,6 +2319,7 @@ function boardingVoir_(s) {
   var o = {};
   ['n', 'al', 'o', 'oc', 'a', 'ac2', 'st', 'sd', 'ed', 'sa', 'ea', 'oz', 'az', 'tk', 'ln', 'b', 'ta', 'ag', 'md', 'ola', 'olo', 'ala', 'alo'].forEach(function (k) { if (f[k] != null && f[k] !== '') o[k] = f[k]; });
   o.d = sh.d;
+  o.pr = { p: sh.p || '', et: sh.et || {}, m: sh.m || null, g: f.g || (rec.alx && rec.alx.g) || '' };
   o.dl = f.ed && f.sd ? Math.round((f.ed - f.sd) / 60) : 0;
   o.al2 = f.ea && f.sa ? Math.round((f.ea - f.sa) / 60) : 0;
   var now = Date.now() / 1000, arrT = f.ea || f.sa;

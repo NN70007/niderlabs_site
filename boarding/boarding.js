@@ -414,12 +414,20 @@
     memo("boarding-annul", { k: k, t: t, avant: av, file: memo("boarding-file") });
     e[k] = Object.assign({}, cur, extra || {}, { n: Math.max(cur.n || 0, n), t: t });
     memo("boarding-etapes", e);
+    envoyerEtape(k, e[k].n, e[k].m);
+  }
+  // pour ceux qui suivent le vol (lien partagé) : seulement l'étape et l'heure, jamais la position
+  function envoyerEtape(k, n, m) {
+    if (!jeton) return;
+    var p = k.split("|");
+    try { AVIATOR.appel({ action: "boarding.etape", jeton: jeton, n: p[0], d: p[1], e: n || 0, m: m || null }).catch(function () {}); } catch (x) {}
   }
   function annuler(k) {
     var u = memo("boarding-annul"); if (!u || u.k !== k) return;
     var e = memo("boarding-etapes") || {};
     if (u.avant) e[k] = u.avant; else delete e[k];
     memo("boarding-etapes", e); memo("boarding-aero", null); memo("boarding-secok", null);
+    envoyerEtape(k, (e[k] && e[k].n) || 0, e[k] && e[k].m);
     memo("boarding-file", u.file || null); memo("boarding-annul", null);
   }
   function correspondance(v) {   // vol précédent posé à l'aéroport de départ : déjà sur place
@@ -715,6 +723,7 @@
       AVIATOR.appel({ action: "boarding.abord", jeton: jeton, n: String(v.n).replace(/\s/g, ""), d: v.d, la: p.coords.latitude, lo: p.coords.longitude }).then(function (r) {
         fin();
         if (!r.ok) { toast(r.error || "No aircraft found next to you.", false); return; }
+        avancer(cleV(v), 4);
         toast("Found: " + (r.rg || "your plane") + (r.t ? " (" + r.t + ")" : "") + ", " + r.m + " m from you.", true);
         afficherVols(r);
       }).catch(function (x) { fin(); erreur(x); });
@@ -728,9 +737,15 @@
 
   // ---- partager le vol : lien public en lecture seule ----
   function partager(v, btn) {
+    var pr = lsLire("boarding-prenom");
+    if (!pr) {
+      pr = (window.prompt("Your first name, shown to the people following your flight:", "") || "").trim().split(/\s+/)[0].slice(0, 20);
+      if (pr) lsEcrire("boarding-prenom", pr);
+    }
     var fin = occupe(btn, "Creating link…");
-    AVIATOR.appel({ action: "boarding.partager", jeton: jeton, n: String(v.n).replace(/\s/g, ""), d: v.d }).then(function (r) {
+    AVIATOR.appel({ action: "boarding.partager", jeton: jeton, n: String(v.n).replace(/\s/g, ""), d: v.d, p: pr || "" }).then(function (r) {
       fin();
+      var et = (memo("boarding-etapes") || {})[cleV(v)]; if (et && et.n) envoyerEtape(cleV(v), et.n, et.m);
       var url = location.origin + location.pathname + "?s=" + r.s;
       var txt = v.n + " " + v.o + " → " + v.a + ", lands " + (v.ea || v.sa ? hm(v.ea || v.sa, v.az) : "") + " local time. Live status:";
       if (navigator.share) navigator.share({ title: "My flight " + v.n, text: txt, url: url }).catch(function () {});
@@ -1298,9 +1313,34 @@
       '<div class="trajetv"><div class="apt"><span class="code3">' + esc(v.o) + '</span><span class="ville">' + esc(v.oc || "") + '</span><span class="h">' + hm(dep, v.oz) + '</span></div><span class="fleche">→</span>' +
       '<div class="apt"><span class="code3">' + esc(v.a) + '</span><span class="ville">' + esc(v.ac2 || "") + '</span><span class="h' + (v.al2 > 5 ? " ambre" : "") + '">' + (arr ? hm(arr, v.az) : "") + "</span></div></div>" +
       (arr ? '<div class="bandeau ' + (v.st === "Arrived" ? "bleu" : v.al2 > 5 ? "ambre" : "bleu") + '"><span>' + (v.st === "Arrived" ? "LANDED" : "LANDS AT") + "<small>local time in " + esc(v.ac2 || v.a) + " · " + retard + '</small></span><span class="grand">' + hm(v.ln || arr, v.az) + "</span></div>" : "") +
+      parcoursHtml(v) +
       '<div class="cases">' + cas("BELT", v.b) + cas("ARR. TERMINAL", v.ta) + cas("ARR. GATE", v.ag) + cas("TOOK OFF", v.tk ? hm(v.tk, v.oz) : "") + "</div>" +
       meteoHtml(v, "Weather in " + (v.ac2 || v.a)) + '<section class="sec"><h3 class="sec-titre">Map</h3><div class="carte-vol"></div><p class="carte-leg"></p></section></div>';
     carteVol(box.querySelector(".carte-vol"), v);
+  }
+  // chronologie du voyageur pour ceux qui le suivent (chaque étape coche celles d'avant)
+  function parcoursHtml(v) {
+    var pr = v.pr || {}, et = pr.et || {}, niv = 0, i;
+    for (i = 1; i <= 4; i++) if (et[i]) niv = i;
+    var parti = !!(v.tk || /Departed|EnRoute|Approaching|Arrived|Diverted/.test(v.st || "")), pose = !!(v.ln || v.st === "Arrived");
+    if (parti) niv = 4;
+    var qui = pr.p ? esc(pr.p) : "The traveller";
+    var lignes = [
+      ["At the airport", niv >= 1, et[1]],
+      ["Through security" + (pr.m ? " · " + pr.m + " min queue" : ""), niv >= 2, et[2]],
+      ["At the gate" + (pr.g ? " " + esc(pr.g) : ""), niv >= 3, et[3]],
+      ["On board", niv >= 4, et[4]],
+      ["Took off", parti, v.tk],
+      ["Landed", pose, v.ln],
+      ["Baggage belt" + (v.b ? " " + esc(v.b) : ""), pose && !!v.b, null]
+    ];
+    var der = -1; lignes.forEach(function (l, j) { if (l[1]) der = j; });
+    if (der < 0 && !Object.keys(et).length) return "";
+    var titre = der >= 0 ? qui + " " + (["is at the airport", "is through security", "is at the gate", "is on board", "is in the air", "has landed", "has landed" ][der]) : qui + " is on the way";
+    return '<section class="sec"><h3 class="sec-titre">' + titre + '</h3><div class="jour"><ol>' + lignes.map(function (l, j) {
+      var h = l[2] ? hm(l[2], j >= 5 ? v.az : v.oz) : "";
+      return '<li class="' + (l[1] ? "fait" : j === der + 1 ? "suivant" : "") + '"><span class="h">' + (l[1] ? (h || "✓") : "") + '</span><span class="pt"></span><span class="t">' + l[0] + "</span></li>";
+    }).join("") + "</ol></div></section>";
   }
   function chargerPartage(s) {
     return AVIATOR.appel({ action: "boarding.voir", s: s }).then(function (o) { afficherPartage(o.vol); }).catch(function (x) {
@@ -1318,7 +1358,7 @@
   }, 120000);
 
   // ---- nouvelle version en ligne → rechargement (l'app épinglée sur l'écran d'accueil garde parfois l'ancienne page)
-  var VERSION = "42";
+  var VERSION = "45";
   function verifierVersion() {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (o) {
       if (o && o.v && String(o.v) !== VERSION && lsLire("boarding-rechargee") !== String(o.v)) { lsEcrire("boarding-rechargee", String(o.v)); location.reload(); }

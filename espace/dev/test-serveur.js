@@ -747,4 +747,29 @@ console.log('Boarding : AirLabs en principal, AeroDataBox épuisé');
   ok(r.ok && r.vol.inconnu, 'numéro tapé sans réponse des sources : gardé, pas déclaré introuvable');
 }
 
+console.log('Boarding : étapes du voyageur sur le lien partagé');
+{
+  const bo = charger({ props: { SITE_NOM: 'NiderLabs', AERODATABOX_KEY: 'cle-de-test' } });
+  bo.run('installer');
+  const w = bo.get({ a: 'w', id: 'brdWatchSH23456789', k: 'brdKeySH0123456789ABCD', v: 'B0.1.0', r: '0' });
+  const o = bo.post({ action: 'aviator.ouvrir', code: w.c });
+  const d = new Date().toISOString().slice(0, 10);
+  const r = bo.post({ action: 'boarding.ajouter', jeton: o.jeton, vol: { n: 'LG8803', d: d, s: '3A' } });
+  ok(r.ok, 'vol ajouté');
+  ok(bo.post({ action: 'boarding.etape', jeton: o.jeton, n: 'LG8803', d: d, e: 2 }).partage === false, 'sans lien de partage : rien n\'est gardé');
+  const sh = bo.post({ action: 'boarding.partager', jeton: o.jeton, n: 'LG8803', d: d, p: '<b>Jean-Baptiste Niedercorn' });
+  ok(sh.ok && /^[0-9a-f]{16}$/.test(sh.s), 'lien créé');
+  ok(bo.post({ action: 'boarding.etape', jeton: o.jeton, n: 'LG8803', d: d, e: 2, m: 14 }).partage === true, 'étape envoyée');
+  let vv = bo.post({ action: 'boarding.voir', s: sh.s }).vol;
+  ok(/^b?Jean-Baptiste$/.test(vv.pr.p) && !/[<>]/.test(vv.pr.p), 'prénom seul, sans balise');
+  ok(vv.pr.et[2] && !vv.pr.et[3] && vv.pr.m === 14, 'sécurité passée (la page coche les étapes d\'avant), temps de file');
+  bo.post({ action: 'boarding.etape', jeton: o.jeton, n: 'LG8803', d: d, e: 4 });
+  vv = bo.post({ action: 'boarding.voir', s: sh.s }).vol;
+  ok(vv.pr.et[4], 'à bord');
+  bo.post({ action: 'boarding.etape', jeton: o.jeton, n: 'LG8803', d: d, e: 2 });
+  vv = bo.post({ action: 'boarding.voir', s: sh.s }).vol;
+  ok(vv.pr.et[2] && !vv.pr.et[3] && !vv.pr.et[4], 'Undo : les étapes suivantes disparaissent');
+  ok(Object.keys(vv.pr).join(',') === 'p,et,m,g', 'aucune position envoyée');
+}
+
 console.log('\n' + n + ' vérifications réussies.');
