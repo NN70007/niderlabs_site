@@ -1729,7 +1729,7 @@ function adsAutour_(la, lo, nm) {
       out = (j.ac || []).filter(function (x) { return x.hex && (x.lat != null || x.lastPosition); }).map(function (x) {
         var lp = x.lastPosition || {};
         var a0 = { hx: x.hex, rg: x.r || '', t: x.t || '', cs: String(x.flight || '').trim(), la: x.lat != null ? x.lat : lp.lat, lo: x.lon != null ? x.lon : lp.lon, gr: x.alt_baro === 'ground', gs: Number(x.gs) || 0,
-          ct: String(x.category || ''), vu: Number(x.seen) || 0, vp: Number(x.seen_pos != null ? x.seen_pos : lp.seen_pos) || 0, tr: Number(x.track != null ? x.track : x.true_heading) };
+          alt: x.alt_baro === 'ground' ? 0 : Number(x.alt_baro) || 0, ct: String(x.category || ''), vu: Number(x.seen) || 0, vp: Number(x.seen_pos != null ? x.seen_pos : lp.seen_pos) || 0, tr: Number(x.track != null ? x.track : x.true_heading) };
         // avion qui roule : position prolongée selon sa vitesse et son cap depuis le dernier point reçu
         if (a0.gs > 2 && isFinite(a0.tr) && a0.vp > 1 && a0.vp < 180) {
           var dkm = a0.gs * 1.852 * a0.vp / 3600, rad = a0.tr * Math.PI / 180;
@@ -1871,6 +1871,23 @@ function abordChercher_(rec, la, lo, premier) {
   var tous = adsAutour_(la, lo, 3).map(function (x) { x.km = distKm_(la, lo, x.la, x.lo); return x; })
     .filter(function (x) { return isFinite(x.km) && x.vu < 240 && (x.gr || x.km < 2) && !vehiculeSol_(x); });
   var deja = (f.abp && f.abp.x) || [];
+  if (!premier) {
+    // relance : l'avion a pu quitter la porte (roulage) ou venir de décoller → plus large, mais il faut l'indicatif de la bonne compagnie
+    var ali = f.ali || CIE_OACI[String(f.n || '').slice(0, 2)] || '';
+    var cap = (f.ala != null && f.ola != null) ? Math.atan2((f.alo - f.olo) * Math.cos(f.ola * Math.PI / 180), f.ala - f.ola) * 180 / Math.PI : null;
+    tous = adsAutour_(la, lo, 12).map(function (x) { x.km = distKm_(la, lo, x.la, x.lo); return x; })
+      .filter(function (x) { return isFinite(x.km) && x.vu < 120 && !vehiculeSol_(x) && deja.indexOf(x.hx) < 0; });
+    var c2 = tous.filter(function (x) {
+      if (!ali || !/^[A-Z]{3}\d/.test(x.cs || '') || !cieOk_(f, x.cs)) return false;
+      if (fam && x.t && !fam.test(x.t)) return false;
+      if (x.gr) return x.km < 5 && x.gs > 2;                                   // roulage
+      var alt = Number(x.alt) || 0;
+      if (alt > 12000 || x.km > 25) return false;                              // vient de décoller
+      if (cap != null && isFinite(x.tr)) { var dc = Math.abs(((x.tr - cap) % 360 + 540) % 360 - 180); if (dc > 70) return false; }
+      return true;
+    }).sort(function (a, b) { return a.km - b.km; });
+    return c2.length === 1 ? c2[0] : null;   // un seul candidat sûr, sinon on attend (preuve par le mouvement)
+  }
   // indicatif radio d'une autre compagnie (ex. Vueling à côté d'un Lufthansa) : jamais retenu
   var cand = tous.filter(function (x) { return cieOk_(f, x.cs) && (premier ? x.km < 0.3 : x.km < 0.8 && deja.indexOf(x.hx) < 0); })
     .map(function (x) { x.sc = x.km - (fam && fam.test(x.t) ? 0.4 : 0) + (x.gr ? 0 : 0.5); return x; })
@@ -1909,9 +1926,9 @@ function abordReessayer_(cle) {
   if (!rec || !rec.f || !rec.f.abp || rec.f.hx) { abordListe_(cle, false); return true; }
   var f = rec.f, now = Date.now() / 1000, envol = !!(f.tk || f.atk);
   var c0 = null;
-  try { c0 = abordChercher_(rec, envol ? null : f.abp.la, envol ? null : f.abp.lo, false); } catch (e) { console.error(e); }
+  try { c0 = abordChercher_(rec, f.abp.la, f.abp.lo, false); } catch (e) { console.error(e); }
   if (c0) { abordRetenir_(rec, c0); props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
-  if (now - f.abp.t > 3600 || (envol && !f.rg)) { delete f.abp; props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
+  if (now - f.abp.t > 3600 || (envol && now - (f.tk || f.atk) > 1200 && !f.rg)) { delete f.abp; props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
   return false;
 }
 /** Preuve par le mouvement : pendant le roulage, l'avion qui reste collé à la position du téléphone (3 mesures) est le bon. Positions jamais gardées. */
