@@ -462,6 +462,7 @@
     var defaire = u && u.k === k && t - u.t < 300 ? lien("undo", "Undo") : "";
     // à bord (avion trouvé) : toutes les étapes au sol sont faites
     if (v.hx) return bloc("On board", (v.rg ? "Aircraft " + esc(v.rg) + " · " : "") + "take-off expected " + hm(dep, v.oz), "");
+    if (v.abp) return bloc("On board ✓", "Waiting for the pilots to switch on the transponder (usually when taxiing) to identify your aircraft" + (v.rg ? " " + esc(v.rg) : "") + ".", "");
     // dans la file de sécurité
     if (q && q.k === k && niv < 2) {
       return bloc("In the security queue", "Since " + new Date(q.t0 * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + (locOn() ? " · we'll notice when you've moved on" : ""), bt("fin", "I'm through security") + lien("annuler", "Not in the queue"));
@@ -664,7 +665,7 @@
           '<div class="actions-vol">' + (bp || v.bp ? '<button type="button" class="bouton bp-btn" data-bp>Boarding pass</button>' : "") +
           '<button type="button" class="bouton second" data-partager' + (bp || v.bp ? "" : ' style="grid-column:1/-1"') + ">Share flight</button>" +
           (t > dep - 4 * 3600 && t < arr + 5400 && !/data-etape="(gate|belt)"/.test(eh) ? '<button type="button" class="bouton second" data-signaler style="grid-column:1/-1">Report gate · boarding · belt</button>' : "") +
-          (!v.hx && t > dep - 5400 && t < arr && !(v.tk || v.atk) && !/data-etape="(bord|debut|fin)"/.test(eh) ? '<button type="button" class="bouton" data-abord style="grid-column:1/-1">I\'m on board · find my plane</button>' : "") + "</div>" +
+          (!v.hx && !v.abp && t > dep - 5400 && t < arr && !(v.tk || v.atk) && !/data-etape="(bord|debut|fin)"/.test(eh) ? '<button type="button" class="bouton" data-abord style="grid-column:1/-1">I\'m on board · find my plane</button>' : "") + "</div>" +
           '<div class="mini sauts"><button type="button" data-s="info">Details</button><button type="button" data-s="jour">My day</button><button type="button" data-s="carte">Map</button></div>' +
           '<section class="sec" data-sec="info"><h3 class="sec-titre">Details</h3>' +
           '<div class="escale"><p class="escale-t"><b>' + esc(v.o) + "</b> " + esc(v.oc || "") + "<span>DEPARTURE</span></p>" +
@@ -724,7 +725,8 @@
         fin();
         if (!r.ok) { toast(r.error || "No aircraft found next to you.", false); return; }
         avancer(cleV(v), 4);
-        toast("Found: " + (r.rg || "your plane") + (r.t ? " (" + r.t + ")" : "") + ", " + r.m + " m from you.", true);
+        if (r.attente) toast("You're on board ✓ We'll identify your aircraft as soon as the pilots switch on its transponder (usually when taxiing).", true);
+        else toast("Your aircraft: " + (r.rg || "found") + (r.t ? " (" + r.t + ")" : "") + (r.m != null ? ", " + r.m + " m from you." : "."), true);
         afficherVols(r);
       }).catch(function (x) { fin(); erreur(x); });
     }, function (r) {
@@ -1329,7 +1331,7 @@
       ["At the airport", niv >= 1, et[1]],
       ["Through security" + (pr.m ? " · " + pr.m + " min queue" : ""), niv >= 2, et[2]],
       ["At the gate" + (pr.g ? " " + esc(pr.g) : ""), niv >= 3, et[3]],
-      ["On board", niv >= 4, et[4]],
+      ["On board" + (pr.av ? " · aircraft " + esc(pr.av) : pr.at ? " · waiting for the transponder" : ""), niv >= 4, et[4]],
       ["Took off", parti, v.tk],
       ["Landed", pose, v.ln],
       ["Baggage belt" + (v.b ? " " + esc(v.b) : ""), pose && !!v.b, null]
@@ -1358,7 +1360,7 @@
   }, 120000);
 
   // ---- nouvelle version en ligne → rechargement (l'app épinglée sur l'écran d'accueil garde parfois l'ancienne page)
-  var VERSION = "45";
+  var VERSION = "46";
   function verifierVersion() {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (o) {
       if (o && o.v && String(o.v) !== VERSION && lsLire("boarding-rechargee") !== String(o.v)) { lsEcrire("boarding-rechargee", String(o.v)); location.reload(); }

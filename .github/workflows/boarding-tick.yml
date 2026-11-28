@@ -15,7 +15,16 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 9
     steps:
       - name: Appel du serveur
         run: curl -fsS --max-time 90 'https://niderlabs.com/aviator/api.php?a=tick' || true
+      # « I'm on board » en attente du transpondeur : relance toutes les 2 min (seulement s'il y en a)
+      - name: Avions en attente du transpondeur
+        run: |
+          for i in 1 2 3 4; do
+            r=$(curl -fsS --max-time 60 'https://niderlabs.com/aviator/api.php?a=abtick' || echo '{}')
+            echo "$r"
+            echo "$r" | grep -q '"attente":[1-9]' || break
+            sleep 120
+          done

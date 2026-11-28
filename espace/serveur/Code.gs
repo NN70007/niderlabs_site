@@ -106,6 +106,7 @@ function doGet(e) {
     } catch (err) { console.error(err && err.stack || err); return json_({ ok: false, code: 'serveur' }); }
   }
   if (p.a === 'conso') return json_(consoJours_());
+  if (p.a === 'abtick') return json_(abordTick_());
   if (p.a === 'adsdiag') {
     if (p.n) { var L = boardingListe_({ v: [{ n: String(p.n), d: String(p.d), o: String(p.o || '') }] }, false)[0] || {}; return json_({ ok: true, st: L.st, cw: L.cw, raw: listeLire_('cw:' + String(p.n) + ':' + String(p.d)).map(function (r) { return [r.k, r.v, new Date(r.t * 1000).toISOString().slice(11, 16), String(r.u).slice(0, 4)]; }), b: L.b, ads: L.ads, tk: L.tk, atk: L.atk, ald: L.ald, hx: L.hx, ala: L.ala, alo: L.alo }); }
     try { CacheService.getScriptCache().remove('ads:' + String(p.h || '').toLowerCase()); return json_({ ok: true, live: adsLive_(p.h), autour: p.la ? adsAutour_(Number(p.la), Number(p.lo), 1).length : null }); }
@@ -1841,29 +1842,70 @@ function boardingAbord_(jeton, n, d, la, lo) {
   var props = PropertiesService.getScriptProperties(), k = 'bv:' + n + ':' + d, rec = null;
   try { rec = JSON.parse(props.getProperty(k) || 'null'); } catch (e) { rec = null; }
   if (!rec || !rec.f) throw refus_('Flight data not loaded yet. Try again in a minute.', 'introuvable');
+  // « I'm on board » est noté tout de suite ; l'avion est reconnu maintenant s'il émet déjà, sinon dès que son transpondeur s'allume (roulage)
+  rec.f.ab = rec.f.ab || Math.round(Date.now() / 1000);
+  var r0 = abordChercher_(rec, la, lo, true);
+  if (r0) {
+    abordRetenir_(rec, r0); props.setProperty(k, JSON.stringify(rec));
+    return { ok: true, rg: rec.f.rg || '', t: r0.t || '', m: r0.km != null ? Math.round(r0.km * 1000) : null, vols: boardingListe_(b, false), enregistres: b.v };
+  }
+  // pas encore : on garde la position le temps de la recherche (60 min au plus, effacée dès que l'avion est trouvé)
+  var off = String(rec.f.rg || '').toUpperCase();
+  rec.f.abp = { t: Math.round(Date.now() / 1000), la: la, lo: lo, x: (rec.abx || []).slice(0, 40) };
+  delete rec.abx;
+  props.setProperty(k, JSON.stringify(rec));
+  abordListe_(n + ':' + d, true);
+  return { ok: true, attente: true, rg: off, vols: boardingListe_(b, false), enregistres: b.v };
+}
+/** Avions candidats autour de la position du voyageur. premier = au moment du clic (avion tout proche), sinon relance (nouvel avion qui émet près de la porte). */
+function abordChercher_(rec, la, lo, premier) {
+  var f = rec.f, off = String(f.rg || '').toUpperCase();
+  // immatriculation officielle connue : cet avion-là seulement, où qu'il soit
+  if (off && !/^GND$/.test(off)) { var hx0 = adsParImmat_(off); return hx0 ? { hx: hx0, rg: off, t: '', km: null } : null; }
+  if (la == null || lo == null) return null;
   // même famille d'avion que le vol (737, A320…) : départage les avions voisins
-  var fam = /737|B3[89]M|B73/i.test(rec.f.md || '') ? /^B3[789]M|^B73/ : /A3[12][019]|A3[12]N|A20N|A21N/i.test(rec.f.md || '') ? /^A3[12]|^A2[01]N/ : null;
+  var fam = /737|B3[89]M|B73/i.test(f.md || '') ? /^B3[789]M|^B73/ : /A3[12][019]|A3[12]N|A20N|A21N/i.test(f.md || '') ? /^A3[12]|^A2[01]N/ : null;
   var tous = adsAutour_(la, lo, 3).map(function (x) { x.km = distKm_(la, lo, x.la, x.lo); return x; })
     .filter(function (x) { return isFinite(x.km) && x.vu < 240 && (x.gr || x.km < 2) && !vehiculeSol_(x); });
-  var cand = tous.map(function (x) { x.sc = x.km - (fam && fam.test(x.t) ? 0.4 : 0) + (x.gr ? 0 : 0.5); return x; })
-    .filter(function (x) { return x.km < 1.5; }).sort(function (a, b) { return a.sc - b.sc; });
-  // immatriculation officielle déjà connue : seul cet avion-là compte
-  var off = String(rec.f.rg || '').toUpperCase();
-  if (off && !/^GND$/.test(off)) {
-    var bon = cand.filter(function (x) { return String(x.rg || '').toUpperCase() === off; });
-    if (!bon.length) {
-      var hx0 = adsParImmat_(off);
-      if (hx0) { rec.f.hx = hx0; props.setProperty(k, JSON.stringify(rec)); return { ok: true, rg: off, t: '', m: null, vols: boardingListe_(b, false), enregistres: b.v }; }
-      return { ok: false, code: 'aucun', error: 'Your aircraft (' + off + ') is not transmitting yet. Try again once the doors are closed.' };
-    }
-    cand = bon;
-  }
-  if (!cand.length) return { ok: false, code: 'aucun', error: 'No aircraft found next to you (' + tous.length + ' around the airport). Its transponder may still be off: try again in a minute.' };
-  var c0 = cand[0];
-  rec.f.hx = c0.hx; if (c0.rg) rec.f.rg = c0.rg;
-  props.setProperty(k, JSON.stringify(rec));
-  CacheService.getScriptCache().remove('ads:' + c0.hx);
-  return { ok: true, rg: c0.rg, t: c0.t, m: Math.round(c0.km * 1000), vols: boardingListe_(b, false), enregistres: b.v };
+  var deja = (f.abp && f.abp.x) || [];
+  var cand = tous.filter(function (x) { return premier ? x.km < 0.3 : x.km < 0.8 && deja.indexOf(x.hx) < 0; })
+    .map(function (x) { x.sc = x.km - (fam && fam.test(x.t) ? 0.4 : 0) + (x.gr ? 0 : 0.5); return x; })
+    .sort(function (a, b) { return a.sc - b.sc; });
+  if (premier) rec.abx = tous.filter(function (x) { return x.km >= 0.3; }).map(function (x) { return x.hx; });   // avions déjà en émission plus loin : pas le nôtre
+  return cand[0] || null;
+}
+function abordRetenir_(rec, c0) {
+  rec.f.hx = c0.hx; if (c0.rg) rec.f.rg = c0.rg; rec.f.abm = Math.round(Date.now() / 1000);
+  delete rec.f.abp; delete rec.abx;
+  try { CacheService.getScriptCache().remove('ads:' + c0.hx); } catch (e) {}
+}
+function abordListe_(cle, ajouter) {
+  var props = PropertiesService.getScriptProperties(), l = [];
+  try { l = JSON.parse(props.getProperty('abp:liste') || '[]'); } catch (e) { l = []; }
+  var i = l.indexOf(cle);
+  if (ajouter && i < 0) l.push(cle); else if (!ajouter && i >= 0) l.splice(i, 1); else return l;
+  props.setProperty('abp:liste', JSON.stringify(l.slice(-50)));
+  return l;
+}
+/** Relance de la recherche pour un vol en attente ; true si la recherche est terminée (trouvé ou abandonnée). */
+function abordReessayer_(cle) {
+  var props = PropertiesService.getScriptProperties(), rec = null, k = 'bv:' + cle;
+  try { rec = JSON.parse(props.getProperty(k) || 'null'); } catch (e) {}
+  if (!rec || !rec.f || !rec.f.abp || rec.f.hx) { abordListe_(cle, false); return true; }
+  var f = rec.f, now = Date.now() / 1000, envol = !!(f.tk || f.atk);
+  var c0 = null;
+  try { c0 = abordChercher_(rec, envol ? null : f.abp.la, envol ? null : f.abp.lo, false); } catch (e) { console.error(e); }
+  if (c0) { abordRetenir_(rec, c0); props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
+  if (now - f.abp.t > 3600 || (envol && !f.rg)) { delete f.abp; props.setProperty(k, JSON.stringify(rec)); abordListe_(cle, false); return true; }
+  return false;
+}
+function abordTick_() {
+  var c = CacheService.getScriptCache();
+  if (c.get('abtick')) return { ok: true, attente: -1 };
+  c.put('abtick', '1', 50);
+  var l = abordListe_('', false).slice(), reste = 0;
+  l.forEach(function (cle) { try { if (!abordReessayer_(cle)) reste++; } catch (e) { console.error(e); } });
+  return { ok: true, attente: reste };
 }
 function volCle_() {
   var k = PropertiesService.getScriptProperties().getProperty('AERODATABOX_KEY');
@@ -2122,6 +2164,8 @@ function boardingListe_(b, pourMontre) {
     try { var cw = foule_(v.n, v.d), pax = paxCarte_()[v.n + ':' + v.d] || 0; if (pax >= 3) cw.pax = pax; if (Object.keys(cw).length) x.cw = cw; } catch (e) { console.error(e); }
     // porte, terminal, tapis : AirLabs aux moments utiles (AeroDataBox reste la référence quand il les a et qu'il est plus récent)
     try { alSuivre_(rec, v); } catch (e) { console.error(e); }
+    if (f.abp && !f.hx) { try { if (abordReessayer_(v.n + ':' + v.d)) { var r2 = JSON.parse(PropertiesService.getScriptProperties().getProperty('bv:' + v.n + ':' + v.d) || 'null'); if (r2 && r2.f) { rec = r2; f = r2.f; ['hx', 'rg', 'abm'].forEach(function (c) { if (f[c] != null) x[c] = f[c]; }); delete x.abp; } } } catch (e) { console.error(e); } }
+    if (f.abp && !f.hx) x.abp = 1;
     var ax = rec.alx;
     if (ax) {
       var axRecent = (ax.t2 || 0) > (rec.t || 0);
@@ -2319,7 +2363,8 @@ function boardingVoir_(s) {
   var o = {};
   ['n', 'al', 'o', 'oc', 'a', 'ac2', 'st', 'sd', 'ed', 'sa', 'ea', 'oz', 'az', 'tk', 'ln', 'b', 'ta', 'ag', 'md', 'ola', 'olo', 'ala', 'alo'].forEach(function (k) { if (f[k] != null && f[k] !== '') o[k] = f[k]; });
   o.d = sh.d;
-  o.pr = { p: sh.p || '', et: sh.et || {}, m: sh.m || null, g: f.g || (rec.alx && rec.alx.g) || '' };
+  if (f.abp && !f.hx) { try { if (abordReessayer_(sh.n + ':' + sh.d)) { var r3 = JSON.parse(PropertiesService.getScriptProperties().getProperty('bv:' + sh.n + ':' + sh.d) || 'null'); if (r3 && r3.f) { rec = r3; f = r3.f; } } } catch (e) { console.error(e); } }
+  o.pr = { p: sh.p || '', et: sh.et || {}, m: sh.m || null, g: f.g || (rec.alx && rec.alx.g) || '', av: f.hx ? (f.rg || '') : '', at: f.abp && !f.hx ? 1 : 0 };
   o.dl = f.ed && f.sd ? Math.round((f.ed - f.sd) / 60) : 0;
   o.al2 = f.ea && f.sa ? Math.round((f.ea - f.sa) / 60) : 0;
   var now = Date.now() / 1000, arrT = f.ea || f.sa;

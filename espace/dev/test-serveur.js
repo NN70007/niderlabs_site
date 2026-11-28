@@ -769,7 +769,37 @@ console.log('Boarding : étapes du voyageur sur le lien partagé');
   bo.post({ action: 'boarding.etape', jeton: o.jeton, n: 'LG8803', d: d, e: 2 });
   vv = bo.post({ action: 'boarding.voir', s: sh.s }).vol;
   ok(vv.pr.et[2] && !vv.pr.et[3] && !vv.pr.et[4], 'Undo : les étapes suivantes disparaissent');
-  ok(Object.keys(vv.pr).join(',') === 'p,et,m,g', 'aucune position envoyée');
+  ok(!('la' in vv.pr) && !('lo' in vv.pr) && !/"la"|"lo"/.test(JSON.stringify(vv.pr)), 'aucune position envoyée');
+}
+
+console.log('Boarding : « I\'m on board » avant l\'allumage du transpondeur');
+{
+  const bo = charger({ props: { SITE_NOM: 'NiderLabs', AERODATABOX_KEY: 'cle-de-test' } });
+  bo.run('installer');
+  const w = bo.get({ a: 'w', id: 'brdWatchAB23456789', k: 'brdKeyAB0123456789ABCD', v: 'B0.1.0', r: '0' });
+  const o = bo.post({ action: 'aviator.ouvrir', code: w.c });
+  const d = new Date().toISOString().slice(0, 10);
+  ok(bo.post({ action: 'boarding.ajouter', jeton: o.jeton, vol: { n: 'LG8803', d: d, s: '3A' } }).ok, 'vol ajouté');
+  const k = 'bv:LG8803:' + d, rec = JSON.parse(bo.props[k]); rec.f.rg = ''; rec.f.md = 'Boeing 737-800'; bo.props[k] = JSON.stringify(rec);
+  const LA = 49.6266, LO = 6.2115;
+  let avions = [{ hex: '4d00aa', r: 'LX-AAA', t: 'B738', lat: LA + 0.004, lon: LO, alt_baro: 'ground', seen: 1, category: 'A3' }];   // à 450 m : déjà en émission, pas le nôtre
+  bo.ctx.UrlFetchApp.fetch = ((orig) => (url, opt) => {
+    if (/adsb\.lol\/v2\/point|adsb\.fi\/api\/v3\/lat/.test(url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ac: avions }) };
+    if (/registration|\/reg\//.test(url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ac: [] }) };
+    if (/adsb\.lol\/v2\/hex|adsb\.fi\/api\/v2\/hex/.test(url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ac: avions.filter((a) => url.indexOf(a.hex) >= 0) }) };
+    return orig(url, opt);
+  })(bo.ctx.UrlFetchApp.fetch);
+  let r = bo.post({ action: 'boarding.abord', jeton: o.jeton, n: 'LG8803', d: d, la: LA, lo: LO });
+  ok(r.ok && r.attente, 'transpondeur éteint : « à bord » noté, recherche en attente');
+  ok(r.vols.some((v) => v.n.replace(/\s/g, '') === 'LG8803' && v.abp === 1 && !v.hx), 'la carte du vol montre l\'attente du transpondeur');
+  ok(JSON.parse(bo.props['abp:liste']).length === 1, 'vol mis dans la liste des relances');
+  // un avion plus loin qui émettait déjà ne doit pas être pris ; le nôtre allume son transpondeur à 60 m
+  avions.push({ hex: '4d00bb', r: 'LX-LGU', t: 'B738', lat: LA + 0.0005, lon: LO, alt_baro: 'ground', gs: 4, seen: 1, category: 'A3' });
+  const t1 = bo.get({ a: 'abtick' });
+  ok(t1.attente === 0, 'relance : avion trouvé');
+  const f = JSON.parse(bo.props[k]).f;
+  ok(f.hx === '4d00bb' && f.rg === 'LX-LGU' && !f.abp, 'le bon avion (celui qui vient d\'allumer son transpondeur), position effacée');
+  ok(JSON.parse(bo.props['abp:liste']).length === 0, 'liste des relances vidée');
 }
 
 console.log('\n' + n + ' vérifications réussies.');
