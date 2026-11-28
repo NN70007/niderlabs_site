@@ -794,7 +794,8 @@ console.log('Boarding : « I\'m on board » avant l\'allumage du transpondeur');
   ok(r.vols.some((v) => v.n.replace(/\s/g, '') === 'LG8803' && v.abp === 1 && !v.hx), 'la carte du vol montre l\'attente du transpondeur');
   ok(JSON.parse(bo.props['abp:liste']).length === 1, 'vol mis dans la liste des relances');
   // un avion plus loin qui émettait déjà ne doit pas être pris ; le nôtre allume son transpondeur à 60 m
-  avions.push({ hex: '4d00bb', r: 'LX-LGU', t: 'B738', lat: LA + 0.0005, lon: LO, alt_baro: 'ground', gs: 4, seen: 1, category: 'A3' });
+  avions.push({ hex: '345aaa', r: 'EC-NYD', t: 'A21N', flight: 'VLG7AB  ', lat: LA + 0.0003, lon: LO, alt_baro: 'ground', gs: 3, seen: 1, category: 'A3' });   // Vueling encore plus près : autre compagnie
+  avions.push({ hex: '4d00bb', r: 'LX-LGU', flight: 'LGL8803 ', t: 'B738', lat: LA + 0.0005, lon: LO, alt_baro: 'ground', gs: 4, seen: 1, category: 'A3' });
   const t1 = bo.get({ a: 'abtick' });
   ok(t1.attente === 0, 'relance : avion trouvé');
   const f = JSON.parse(bo.props[k]).f;

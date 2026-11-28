@@ -1594,7 +1594,7 @@ function alNorme_(n, x) {
   var ea0 = ts(x.arr_actual_ts) || ts(x.arr_estimated_ts) || (sa && x.arr_delayed ? sa + Number(x.arr_delayed) * 60 : sa);
   if (sa && ea0 === sa && ed0 && sd && ed0 > sd) ea0 = sa + (ed0 - sd);   // départ retardé, arrivée pas encore recalculée
   return {
-    n: n, al: String(x.airline_name || ''),
+    n: n, al: String(x.airline_name || ''), ali: String(x.airline_icao || '').toUpperCase(),
     o: String(x.dep_iata || ''), oi: String(x.dep_icao || (p1 && p1.i) || ''), oc: alVille_(p1, x.dep_city),
     a: String(x.arr_iata || ''), ai: String(x.arr_icao || (p2 && p2.i) || ''), ac2: alVille_(p2, x.arr_city),
     st: st, sd: sd, ed: ed0, sa: sa, ea: ea0,
@@ -1694,7 +1694,9 @@ function adsSuivre_(rec, v) {
   if (!f.hx) return null;
   var lv = adsLive_(f.hx), ecrire = false, envol = !!(f.tk || f.atk);
   // le radar montre une autre immatriculation que celle du vol : mauvais avion, on suit le bon par son immatriculation
-  if (lv && lv.rg && f.rg && String(lv.rg).toUpperCase() !== String(f.rg).toUpperCase()) {
+  var autreCie = lv && lv.cs && !cieOk_(f, lv.cs);
+  if (lv && ((lv.rg && f.rg && String(lv.rg).toUpperCase() !== String(f.rg).toUpperCase()) || autreCie)) {
+    if (autreCie && f.abm) f.rg = '';   // immatriculation venue du mauvais avion
     delete f.hx; delete f.atk; delete f.lst; rec.f = f;
     var hx2 = adsParImmat_(f.rg); if (hx2) f.hx = hx2;
     try { PropertiesService.getScriptProperties().setProperty('bv:' + v.n + ':' + v.d, JSON.stringify(rec)); } catch (e) {}
@@ -1868,11 +1870,23 @@ function abordChercher_(rec, la, lo, premier) {
   var tous = adsAutour_(la, lo, 3).map(function (x) { x.km = distKm_(la, lo, x.la, x.lo); return x; })
     .filter(function (x) { return isFinite(x.km) && x.vu < 240 && (x.gr || x.km < 2) && !vehiculeSol_(x); });
   var deja = (f.abp && f.abp.x) || [];
-  var cand = tous.filter(function (x) { return premier ? x.km < 0.3 : x.km < 0.8 && deja.indexOf(x.hx) < 0; })
+  // indicatif radio d'une autre compagnie (ex. Vueling à côté d'un Lufthansa) : jamais retenu
+  var cand = tous.filter(function (x) { return cieOk_(f, x.cs) && (premier ? x.km < 0.3 : x.km < 0.8 && deja.indexOf(x.hx) < 0); })
     .map(function (x) { x.sc = x.km - (fam && fam.test(x.t) ? 0.4 : 0) + (x.gr ? 0 : 0.5); return x; })
     .sort(function (a, b) { return a.sc - b.sc; });
   if (premier) rec.abx = tous.filter(function (x) { return x.km >= 0.3; }).map(function (x) { return x.hx; });   // avions déjà en émission plus loin : pas le nôtre
   return cand[0] || null;
+}
+/** Code OACI de la compagnie du vol (indicatif radio : DLH, RYR…) et familles qui volent sous le même numéro. */
+var CIE_OACI = { LH: 'DLH', LG: 'LGL', FR: 'RYR', U2: 'EZY', VY: 'VLG', LX: 'SWR', AF: 'AFR', KL: 'KLM', BA: 'BAW', EW: 'EWG', OS: 'AUA', SN: 'BEL', TP: 'TAP', IB: 'IBE', W6: 'WZZ', EN: 'DLA', A3: 'AEE', TK: 'THY', EK: 'UAE', QR: 'QTR', DL: 'DAL', UA: 'UAL', AA: 'AAL', SK: 'SAS', AY: 'FIN', LO: 'LOT', AZ: 'ITY', UX: 'AEA', V7: 'VOE', HV: 'TRA', TO: 'TVF', DY: 'NOZ', D8: 'NSZ', WK: 'EDW', '4Y': 'OCN', I2: 'IBS', BT: 'BTI', OU: 'CTN', JU: 'ASL' };
+var CIE_FAMILLES = [['RYR', 'MAY', 'RYS', 'LDM', 'RUK'], ['DLH', 'CLH', 'DLA', 'OCN'], ['EZY', 'EJU', 'EZS'], ['IBE', 'IBS', 'ANE'], ['AFR', 'HOP'], ['KLM', 'KLC'], ['WZZ', 'WMT', 'WUK'], ['SWR', 'EDW'], ['AUA'], ['NOZ', 'NSZ']];
+function cieOk_(f, cs) {
+  var pref = (String(cs || '').toUpperCase().match(/^([A-Z]{3})\d/) || [])[1];
+  if (!pref) return true;   // pas d'indicatif radio : on ne peut pas trancher
+  var ali = f.ali || CIE_OACI[String(f.n || '').slice(0, 2)] || '';
+  if (!ali) return true;
+  if (pref === ali) return true;
+  return CIE_FAMILLES.some(function (g) { return g.indexOf(pref) >= 0 && g.indexOf(ali) >= 0; });
 }
 function abordRetenir_(rec, c0) {
   rec.f.hx = c0.hx; if (c0.rg) rec.f.rg = c0.rg; rec.f.abm = Math.round(Date.now() / 1000);
@@ -2025,7 +2039,7 @@ function iataDe_(ap) { return ap ? String(ap.iata || ap.icao || '').toUpperCase(
 function volNorme_(l) {
   var dp = l.departure || {}, ar = l.arrival || {}, ac = l.aircraft || {};
   return {
-    n: String(l.number || '').toUpperCase(), al: (l.airline && l.airline.name) || '',
+    n: String(l.number || '').toUpperCase(), al: (l.airline && l.airline.name) || '', ali: String((l.airline && l.airline.icao) || '').toUpperCase(),
     o: iataDe_(dp.airport), oi: String((dp.airport && dp.airport.icao) || '').toUpperCase(), oc: String((dp.airport && (dp.airport.municipalityName || dp.airport.shortName)) || ''),
     a: iataDe_(ar.airport), ai: String((ar.airport && ar.airport.icao) || '').toUpperCase(), ac2: String((ar.airport && (ar.airport.municipalityName || ar.airport.shortName)) || ''),
     st: String(l.status || 'Unknown'),
