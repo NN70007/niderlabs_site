@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-11-29-diag',
+  VERSION: '2026-11-29-proche-retour',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -655,6 +655,15 @@ function montreAppel_(p) {
       if (majP) { ch.Proche = proche; row.Proche = proche; }
       if (majD) { ch.Diag = diag; row.Diag = diag; }
       majLigne_('Montres', function (r) { return r.Id === id; }, ch);
+    }
+    // Montre jamais réglée qui a perdu sa position (cadran 1.0.7+, p=0), mais dont on connaît le dernier aéroport le plus
+    // proche (code OACI seulement) : on le lui renvoie comme aéroport 1, via les réglages, pour qu'elle garde son terrain.
+    // L'aéroport le plus proche reste activé ; l'utilisateur peut tout changer sur la page de réglages.
+    if (!row.Reglages && !proche && p.p === '0' && /^[1-9]\d*\./.test(ver) && /^[A-Z0-9]{4}$/.test(String(row.Proche || ''))) {
+      var rg = JSON.parse(JSON.stringify(REGL_DEF)); rg.icao = row.Proche; rg.rwy = 0;
+      var nr = String((Number(row.Rev) || 0) + 1);
+      majLigne_('Montres', function (r) { return r.Id === id; }, { Reglages: JSON.stringify(rg), Rev: nr });
+      row.Reglages = JSON.stringify(rg); row.Rev = nr;
     }
     return row;
   });

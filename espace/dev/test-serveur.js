@@ -261,6 +261,14 @@ console.log('Aviator METAR : montres');
       ok(ligne('procheNouveau0001').Diag === 'm=006-B4315-00;fw=20.29;e=q;p=0', 'diagnostic 1.0.7 enregistré');
       av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '<script>', fw: '1;2', e: 'x', p: '1' });
       ok(ligne('procheNouveau0001').Diag === 'p=1', 'diagnostic : valeurs inattendues ignorées');
+      // Montre non réglée qui perd sa position : son dernier aéroport le plus proche lui est renvoyé comme aéroport 1
+      let wp = av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: '', p: '0' });
+      ok(wp.ok && wp.s && wp.s.icao === 'LFSB' && wp.s.gps === true && wp.rv === 1, 'position perdue : aéroport le plus proche renvoyé comme aéroport 1');
+      wp = av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '1', t: '1', i: 'LFSB', n: '', p: '0' });
+      ok(wp.ok && !wp.s && ligne('procheNouveau0001').Rev === '1', 'renvoyé une seule fois (pas de nouvelle révision)');
+      av.get({ a: 'w', id: 'procheNouveau0002', k: 'cleProcheNouveau0124', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', p: '1' });
+      ok(!ligne('procheNouveau0002').Reglages, 'position connue : aucun réglage créé');
+      { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if (r[0] === 'procheNouveau0002') r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
       // Correction unique des « LSGS » enregistrés à tort
       av.get({ a: 'w', id: 'procheFaux00000001', k: 'cleProcheFaux0123456', v: '1.0.4', r: '0', t: '1', i: 'ELLX' });
       { const d = av.sheets.Montres.data, h = d[0], r = d.find((x) => x[0] === 'procheFaux00000001'); r[h.indexOf('Proche')] = 'LSGS'; }
