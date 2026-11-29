@@ -1374,6 +1374,12 @@
   // rafraîchissement : à chaque retour sur la page, et toutes les 2 min tant qu'elle est ouverte
   var partageS = (/[?&]s=([0-9a-f]{16})(?:&|$)/.exec(location.search) || [])[1];
   document.addEventListener("visibilitychange", function () { if (document.hidden) return; if (partageS) chargerPartage(partageS); else if (jeton) charger(); });
+  // avion en attente du transpondeur : on relance toutes les 25 s (le serveur cherche à chaque appel), et dès que le réseau revient
+  setInterval(function () {
+    if (document.hidden || !jeton || partageS || !dernier) return;
+    if ((dernier.vols || []).some(function (v) { return v.abp; })) AVIATOR.appel({ action: "boarding.charger", jeton: jeton }).then(afficherVols).catch(function () {});
+  }, 25000);
+  window.addEventListener("online", function () { if (partageS) chargerPartage(partageS); else if (jeton) charger(); });
   setInterval(function () {
     if (document.hidden) return;
     if (partageS) chargerPartage(partageS);
@@ -1381,7 +1387,7 @@
   }, 120000);
 
   // ---- nouvelle version en ligne → rechargement (l'app épinglée sur l'écran d'accueil garde parfois l'ancienne page)
-  var VERSION = "47";
+  var VERSION = "48";
   function verifierVersion() {
     fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (o) {
       if (o && o.v && String(o.v) !== VERSION && lsLire("boarding-rechargee") !== String(o.v)) { lsEcrire("boarding-rechargee", String(o.v)); location.reload(); }
