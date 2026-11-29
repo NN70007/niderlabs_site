@@ -259,6 +259,20 @@ console.log('Aviator METAR : montres');
       ok(ligne('procheNouveau0001').Proche === 'LFSB', 'paramètre n (1.0.5) retenu dès la création de la ligne');
       av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '006-B4315-00', fw: '20.29', e: 'q', p: '0' });
       ok(ligne('procheNouveau0001').Diag === 'm=006-B4315-00;fw=20.29;e=q;p=0', 'diagnostic 1.0.7 enregistré');
+      // Crosswind Club (K…) : choix du club sur la page web, logo envoyé une fois
+      let wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '454', lv: '' });
+      ok(wk.ok && !wk.k && /^\d{6}$/.test(wk.c), 'club : montre neuve sans club, code à 6 chiffres');
+      ok(av.post({ action: 'club.liste' }).clubs.some((c) => c.id === 'AVIASPORT'), 'club : liste des clubs');
+      const ok1 = av.post({ action: 'aviator.ouvrir', code: wk.c });
+      ok(av.post({ action: 'club.choisir', jeton: ok1.jeton, club: 'INCONNU' }).code === 'club', 'club : club inconnu refusé');
+      ok(av.post({ action: 'club.choisir', jeton: ok1.jeton, club: 'AVIASPORT' }).ok, 'club : club choisi');
+      wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '454', lv: '' });
+      ok(wk.k && wk.k.id === 'AVIASPORT' && wk.k.logo && wk.k.logo.w === 122 && wk.k.lv === '1g', 'club : logo grand format envoyé');
+      wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '260', lv: '1g' });
+      ok(wk.k.logo && wk.k.logo.w === 70, 'club : petit écran → petit logo');
+      wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '260', lv: '1p' });
+      ok(wk.k && !wk.k.logo, 'club : logo déjà reçu → pas renvoyé');
+      { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if (r[0] === 'clubMontre000001') r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
       av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '<script>', fw: '1;2', e: 'x', p: '1' });
       ok(ligne('procheNouveau0001').Diag === 'p=1', 'diagnostic : valeurs inattendues ignorées');
       // Montre non réglée qui perd sa position : son dernier aéroport le plus proche lui est renvoyé comme aéroport 1
