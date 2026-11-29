@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-11-28-recu',
+  VERSION: '2026-11-29-diag',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -51,7 +51,7 @@ var CONFIG = {
 var ONGLETS = {
   Acces: ['Email', 'Nom', 'Admin', 'Actualites', 'Actif', 'Note'],
   Journal: ['Date', 'Qui', 'Action', 'Detail'],
-  Montres: ['Id', 'Cle', 'Statut', 'Reglages', 'Rev', 'Version', 'Cree', 'Vu', 'Accepte', 'Carte', 'Pro', 'Vols', 'Compte', 'Tactile', 'Proche'],
+  Montres: ['Id', 'Cle', 'Statut', 'Reglages', 'Rev', 'Version', 'Cree', 'Vu', 'Accepte', 'Carte', 'Pro', 'Vols', 'Compte', 'Tactile', 'Proche', 'Diag'],
   Aeroports: ['Icao', 'Lat', 'Lon', 'Nom', 'Maj'],
   // Boarding : comptes du site public (adresse e-mail seule)
   Comptes: ['Id', 'Email', 'Cree', 'Vu', 'Vols'],
@@ -623,6 +623,14 @@ function montreAppel_(p) {
   // trois aéroports par défaut du paquet (ELLX, LFSB, LSGS) et le plus proche n'arrive qu'en 4e position, une fois la
   // position connue. Liste de 3 seulement : rien (le plus proche est inconnu, ou fait partie des trois).
   var listeI = String(p.i || '').toUpperCase().split(',').filter(function (x) { return /^[A-Z0-9]{4}$/.test(x); });
+  // Diagnostic du cadran 1.0.7+ (aucune donnée personnelle) : modèle (référence Garmin), logiciel, écran affiché
+  // (d = cadran avec données, q = page de réglages, v = cadran en attente de données), position connue (1/0), jamais la position.
+  var dg = [];
+  if (/^[0-9A-Z-]{5,20}$/.test(String(p.m || ''))) dg.push('m=' + p.m);
+  if (/^[0-9.]{1,10}$/.test(String(p.fw || ''))) dg.push('fw=' + p.fw);
+  if (/^[dqv]$/.test(String(p.e || ''))) dg.push('e=' + p.e);
+  if (/^[01]$/.test(String(p.p || ''))) dg.push('p=' + p.p);
+  var diag = dg.join(';');
   var proche = '';
   if (/^[1-9]\d*\./.test(ver)) {
     if (/^[A-Z0-9]{4}$/.test(String(p.n || '').toUpperCase())) proche = String(p.n).toUpperCase();
@@ -635,16 +643,17 @@ function montreAppel_(p) {
       var n = Number(cache.get('mreg:*') || 0);
       if (n > 200) throw refus_('Trop d’enregistrements. Réessayez plus tard.', 'limite');
       cache.put('mreg:*', String(n + 1), 3600);
-      row = { Id: id, Cle: hash_(k + '|' + id), Statut: 'beta', Reglages: '', Rev: '0', Version: ver, Cree: now, Vu: now, Accepte: '', Carte: 'oui', Tactile: tact, Proche: proche };
+      row = { Id: id, Cle: hash_(k + '|' + id), Statut: 'beta', Reglages: '', Rev: '0', Version: ver, Cree: now, Vu: now, Accepte: '', Carte: 'oui', Tactile: tact, Proche: proche, Diag: diag };
       ajouter_('Montres', row);
       return row;
     }
     if (row.Cle !== hash_(k + '|' + id)) throw refus_('Clé invalide.', 'montre');
     // « Vu » mis à jour au plus une fois par heure pour ménager la feuille
-    var majT = tact && row.Tactile !== tact, majP = proche && !row.Reglages && row.Proche !== proche;
-    if (Date.now() - Number(row.Vu || 0) > 3600000 || row.Version !== ver || majT || majP) {
+    var majT = tact && row.Tactile !== tact, majP = proche && !row.Reglages && row.Proche !== proche, majD = diag && row.Diag !== diag;
+    if (Date.now() - Number(row.Vu || 0) > 3600000 || row.Version !== ver || majT || majP || majD) {
       var ch = { Vu: now, Version: ver }; if (majT) { ch.Tactile = tact; row.Tactile = tact; }
       if (majP) { ch.Proche = proche; row.Proche = proche; }
+      if (majD) { ch.Diag = diag; row.Diag = diag; }
       majLigne_('Montres', function (r) { return r.Id === id; }, ch);
     }
     return row;

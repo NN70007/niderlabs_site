@@ -257,6 +257,10 @@ console.log('Aviator METAR : montres');
       ok(ligne(IDp).Proche === 'KJFK', 'aéroport le plus proche (4e de la liste) retenu pour la carte');
       av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.5', r: '0', t: '1', i: 'ELLX,LFSB', n: 'LFSB' });
       ok(ligne('procheNouveau0001').Proche === 'LFSB', 'paramètre n (1.0.5) retenu dès la création de la ligne');
+      av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '006-B4315-00', fw: '20.29', e: 'q', p: '0' });
+      ok(ligne('procheNouveau0001').Diag === 'm=006-B4315-00;fw=20.29;e=q;p=0', 'diagnostic 1.0.7 enregistré');
+      av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '<script>', fw: '1;2', e: 'x', p: '1' });
+      ok(ligne('procheNouveau0001').Diag === 'p=1', 'diagnostic : valeurs inattendues ignorées');
       // Correction unique des « LSGS » enregistrés à tort
       av.get({ a: 'w', id: 'procheFaux00000001', k: 'cleProcheFaux0123456', v: '1.0.4', r: '0', t: '1', i: 'ELLX' });
       { const d = av.sheets.Montres.data, h = d[0], r = d.find((x) => x[0] === 'procheFaux00000001'); r[h.indexOf('Proche')] = 'LSGS'; }
