@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-11-30-club',
+  VERSION: '2026-11-30-nc',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -640,6 +640,9 @@ function montreAppel_(p) {
   if (/^[0-9.]{1,10}$/.test(String(p.fw || ''))) dg.push('fw=' + p.fw);
   if (/^[dqv]$/.test(String(p.e || ''))) dg.push('e=' + p.e);
   if (/^[01]$/.test(String(p.p || ''))) dg.push('p=' + p.p);
+  // 1.0.8+ : résultat de la dernière recherche de l'aéroport le plus proche (code de la requête, nombre de stations)
+  if (/^-?\d{1,4}$/.test(String(p.nc || ''))) dg.push('nc=' + p.nc);
+  if (/^\d{1,3}$/.test(String(p.ns || ''))) dg.push('ns=' + p.ns);
   var diag = dg.join(';');
   var proche = '';
   if (/^[1-9]\d*\./.test(ver)) {

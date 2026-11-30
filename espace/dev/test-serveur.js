@@ -259,6 +259,10 @@ console.log('Aviator METAR : montres');
       ok(ligne('procheNouveau0001').Proche === 'LFSB', 'paramètre n (1.0.5) retenu dès la création de la ligne');
       av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '006-B4315-00', fw: '20.29', e: 'q', p: '0' });
       ok(ligne('procheNouveau0001').Diag === 'm=006-B4315-00;fw=20.29;e=q;p=0', 'diagnostic 1.0.7 enregistré');
+      av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '006-B4315-00', fw: '20.29', e: 'd', p: '1', nc: '-403', ns: '0' });
+      ok(ligne('procheNouveau0001').Diag === 'm=006-B4315-00;fw=20.29;e=d;p=1;nc=-403;ns=0', 'diagnostic 1.0.8 : résultat de la recherche du plus proche');
+      av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '006-B4315-00', fw: '20.29', e: 'd', p: '1', nc: 'x;y', ns: '9999' });
+      ok(!/nc=|ns=/.test(ligne('procheNouveau0001').Diag), 'diagnostic 1.0.8 : valeurs invalides ignorées');
       // Crosswind Club (K…) : choix du club sur la page web, logo envoyé une fois
       let wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '454', lv: '' });
       ok(wk.ok && !wk.k && /^\d{6}$/.test(wk.c), 'club : montre neuve sans club, code à 6 chiffres');
