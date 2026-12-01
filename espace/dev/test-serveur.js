@@ -216,6 +216,7 @@ console.log('Aviator METAR : montres');
   ok(av.get({ a: 'w', id: 'x', k: K }).code === 'montre', 'identifiant invalide refusé');
   ok(av.post({ action: 'aviator.ouvrir', code: '000000' }).code === 'code', 'code inconnu refusé');
   let o = av.post({ action: 'aviator.ouvrir', code: w.c });
+  ok(o.jours === 0 && o.produit === 'face', 'page : ancienneté 0 jour et produit cadran (encart avis)');
   ok(o.ok && o.jeton && o.reglages.icao === 'ELLX' && o.statut === 'beta', 'le code ouvre les réglages de la montre');
   const reg = Object.assign({}, o.reglages, { icao: 'ellx', rwy: 6, icao2: 'LFSB', icao3: 'LSGS', xwLim: 12, dateFmt: 1 });
   ok(av.post({ action: 'aviator.enregistrer', jeton: o.jeton, reglages: reg }).code === 'accepte', 'enregistrement refusé sans acceptation des conditions');

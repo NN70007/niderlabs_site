@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-12-01-inhg',
+  VERSION: '2026-12-01-avis',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -928,6 +928,10 @@ function aviatorOuvrir_(code, garder, memo) {
   }
   var o = sessionMontre_(m);
   if (appli) { o.appli = f ? 'liee' : 'seule'; o.tactile = true; }
+  // Pour l'encart « avis » de la page : ancienneté (jours) et produit de la montre qui a ouvert la page
+  var m0 = montre_(id), cree = Number(m0 && m0.Cree) || Date.now();
+  o.jours = Math.max(0, Math.floor((Date.now() - cree) / 86400000));
+  o.produit = appli ? 'app' : 'face';
   // Cadran sans écran tactile : il ne peut plus réafficher son QR une fois réglé → téléphone mémorisé par défaut
   if (!appli && m.Tactile === 'non' && !memo) garder = true;
   if (garder) { var mm = memoCreer_(m.Id); o.memo = mm.memo; o.memoExp = mm.exp; }
