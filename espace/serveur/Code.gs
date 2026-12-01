@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-11-30-nc',
+  VERSION: '2026-12-01-inhg',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -621,6 +621,20 @@ var CLUBS = {
 };
 var REGL_DEF = { icao: 'ELLX', rwy: 0, icao2: '', rwy2: 0, icao3: '', rwy3: 0, gps: true, xwLim: 15, pUnit: 0, wUnit: 0, magVar: 0, dateFmt: 0 };
 var STATUTS = ['beta', 'gratuit', 'premium'];
+// Pays où l'altimètre est donné en inHg (METAR « A2992 ») : États-Unis et territoires, Canada, Mexique, Japon.
+// Les États-Unis écrivent aussi la date mois-jour.
+function regionInHg_(icao) { return /^(K|P[A-Z]|TJ|TI|C[YZ]|MM|RJ|RO)/.test(String(icao || '')); }
+function regionUS_(icao) { return /^(K|P[A-Z]|TJ|TI)/.test(String(icao || '')); }
+// Réglages par défaut d'une montre jamais réglée : son aéroport le plus proche, et les unités de son pays.
+function reglagesParDefaut_(proche) {
+  var rg = JSON.parse(JSON.stringify(REGL_DEF));
+  if (/^[A-Z0-9]{4}$/.test(String(proche || ''))) {
+    rg.icao = proche; rg.rwy = 0;
+    if (regionInHg_(proche)) rg.pUnit = 1;
+    if (regionUS_(proche)) rg.dateFmt = 1;
+  }
+  return rg;
+}
 
 function montreAppel_(p) {
   var id = String(p.id || ''), k = String(p.k || '');
@@ -673,10 +687,18 @@ function montreAppel_(p) {
     // proche (code OACI seulement) : on le lui renvoie comme aéroport 1, via les réglages, pour qu'elle garde son terrain.
     // L'aéroport le plus proche reste activé ; l'utilisateur peut tout changer sur la page de réglages.
     if (!row.Reglages && !proche && p.p === '0' && /^[1-9]\d*\./.test(ver) && /^[A-Z0-9]{4}$/.test(String(row.Proche || ''))) {
-      var rg = JSON.parse(JSON.stringify(REGL_DEF)); rg.icao = row.Proche; rg.rwy = 0;
+      var rg = reglagesParDefaut_(row.Proche);
       var nr = String((Number(row.Rev) || 0) + 1);
       majLigne_('Montres', function (r) { return r.Id === id; }, { Reglages: JSON.stringify(rg), Rev: nr });
       row.Reglages = JSON.stringify(rg); row.Rev = nr;
+    }
+    // Montre jamais réglée dont l'aéroport le plus proche est dans un pays « inHg » (États-Unis, Canada, Mexique, Japon) :
+    // on lui envoie une fois ses unités (inHg, et date mois-jour aux États-Unis), avec cet aéroport comme aéroport 1.
+    if (!row.Reglages && /^[1-9]\d*\./.test(ver) && /^[A-Z0-9]{4}$/.test(String(row.Proche || '')) && regionInHg_(row.Proche)) {
+      var ru = reglagesParDefaut_(row.Proche);
+      var nu = String((Number(row.Rev) || 0) + 1);
+      majLigne_('Montres', function (r) { return r.Id === id; }, { Reglages: JSON.stringify(ru), Rev: nu });
+      row.Reglages = JSON.stringify(ru); row.Rev = nu;
     }
     return row;
   });
@@ -989,7 +1011,9 @@ function aviatorOublier_(memo, jeton, tous) {
 function reglagesDe_(m) {
   var r = {}, s = {};
   try { s = m.Reglages ? JSON.parse(m.Reglages) : {}; } catch (e) { s = {}; }
-  Object.keys(REGL_DEF).forEach(function (k) { r[k] = (k in s) ? s[k] : REGL_DEF[k]; });
+  // jamais réglée : la page propose son aéroport le plus proche et les unités de son pays
+  var def = m.Reglages ? REGL_DEF : reglagesParDefaut_(m.Proche);
+  Object.keys(REGL_DEF).forEach(function (k) { r[k] = (k in s) ? s[k] : def[k]; });
   return r;
 }
 

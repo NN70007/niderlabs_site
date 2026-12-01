@@ -287,6 +287,18 @@ console.log('Aviator METAR : montres');
       av.get({ a: 'w', id: 'procheNouveau0002', k: 'cleProcheNouveau0124', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', p: '1' });
       ok(!ligne('procheNouveau0002').Reglages, 'position connue : aucun réglage créé');
       { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if (r[0] === 'procheNouveau0002') r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
+      // Montre jamais réglée près d'un aéroport américain / canadien : unités du pays envoyées une fois
+      av.get({ a: 'w', id: 'montreUSA00000001', k: 'cleMontreUSA0000001', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'KDFW', p: '1' });
+      let wu = av.get({ a: 'w', id: 'montreUSA00000001', k: 'cleMontreUSA0000001', v: '1.0.8', r: '0', t: '1', i: 'ELLX,KDFW', n: 'KDFW', p: '1' });
+      ok(wu.ok && wu.s && wu.s.icao === 'KDFW' && wu.s.pUnit === 1 && wu.s.dateFmt === 1 && wu.s.gps === true && wu.rv === 1, 'États-Unis : inHg, date mois-jour, aéroport le plus proche en aéroport 1');
+      wu = av.get({ a: 'w', id: 'montreUSA00000001', k: 'cleMontreUSA0000001', v: '1.0.8', r: '1', t: '1', i: 'KDFW', n: 'KDFW', p: '1' });
+      ok(wu.ok && !wu.s && ligne('montreUSA00000001').Rev === '1', 'États-Unis : envoyé une seule fois');
+      av.get({ a: 'w', id: 'montreCAN00000001', k: 'cleMontreCAN0000001', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'CYUL', p: '1' });
+      wu = av.get({ a: 'w', id: 'montreCAN00000001', k: 'cleMontreCAN0000001', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'CYUL', p: '1' });
+      ok(wu.ok && wu.s && wu.s.pUnit === 1 && wu.s.dateFmt === 0, 'Canada : inHg, date jour-mois');
+      av.get({ a: 'w', id: 'montreFRA00000001', k: 'cleMontreFRA0000001', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'LFPG', p: '1' });
+      wu = av.get({ a: 'w', id: 'montreFRA00000001', k: 'cleMontreFRA0000001', v: '1.0.8', r: '0', t: '1', i: 'ELLX', n: 'LFPG', p: '1' });
+      ok(wu.ok && !wu.s && !ligne('montreFRA00000001').Reglages, 'Europe : rien envoyé, montre toujours non réglée');
       // Correction unique des « LSGS » enregistrés à tort
       av.get({ a: 'w', id: 'procheFaux00000001', k: 'cleProcheFaux0123456', v: '1.0.4', r: '0', t: '1', i: 'ELLX' });
       { const d = av.sheets.Montres.data, h = d[0], r = d.find((x) => x[0] === 'procheFaux00000001'); r[h.indexOf('Proche')] = 'LSGS'; }
