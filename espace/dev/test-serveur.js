@@ -737,6 +737,9 @@ console.log('Compteur de visites');
   { add({ email: adr('lectrice'), nom: 'Lectrice', admin: false, actualites: true, actif: true });
     const tL = connecterParCode(srv, adr('lectrice'));
     ok(tL && srv.post({ action: 'stats.visites', token: tL }).code === 'droits', 'statistiques réservées aux administrateurs'); }
+  ok(srv.post({ action: 'stats.installations' }).code === 'session', 'installations refusées sans session');
+  { const si = srv.post({ action: 'stats.installations', token: tJB });
+    ok(si.ok && Array.isArray(si.montres) && si.montres.every((x) => x.length === 4 && /^(face|app)$/.test(x[1])), 'installations : liste sans identifiant (code, produit, dates)'); }
   const st = srv.post({ action: 'stats.visites', token: tJB, jours: 7 });
   ok(st.ok && st.parSite.aviator === 2 && st.parSite.niderlabs === 1, 'vues regroupées par site (aviator 2, niderlabs 1, espace ignoré)');
   ok(st.pages.some((x) => x[0] === 'aviator|/aviator/' && x[1] === 2), 'paramètres et index.html retirés de l\'adresse de la page');

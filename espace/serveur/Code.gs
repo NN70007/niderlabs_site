@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-12-01-avis',
+  VERSION: '2026-12-01-installs',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -208,6 +208,7 @@ function route_(req) {
     case 'acces.deconnecter': return accesDeconnecter_(user, req.email);
     case 'pub.github': return pubGithub_(user, req.methode, req.chemin, req.corps);
     case 'stats.visites': return statsVisites_(user, req.jours);
+    case 'stats.installations': return statsInstallations_(user);
     default: throw refus_('Action inconnue.', 'inconnu');
   }
 }
@@ -1472,6 +1473,22 @@ function visitesVider_() {
   });
   return n;
 }
+/** Installations Crosswind (cadran 1.x et appli A…) depuis le lancement public du 26/11/2026, pour l'espace
+ *  d'administration (administrateurs seulement). Rien d'identifiant : code OACI, produit, dates de création et de dernier contact. */
+function statsInstallations_(u) {
+  exigerAdmin_(u);
+  var debut = Date.UTC(2026, 10, 25, 23, 0, 0); // 26/11/2026 00:00, heure de Luxembourg
+  var out = [];
+  lire_('Montres').forEach(function (m) {
+    var v = String(m.Version || ''), cree = Number(m.Cree) || 0;
+    if (!/^(\d|A)/.test(v) || cree < debut) return;
+    var code = String(m.Proche || '');
+    if (!/^[A-Z0-9]{4}$/.test(code)) { try { var rg = JSON.parse(m.Reglages || '{}'); code = /^[A-Z0-9]{4}$/.test(String(rg.icao || '')) ? rg.icao : ''; } catch (e) { code = ''; } }
+    out.push([code, /^A/.test(v) ? 'app' : 'face', cree, Number(m.Vu) || cree]);
+  });
+  return { ok: true, maintenant: Date.now(), debut: debut, montres: out };
+}
+
 /** Statistiques de visites pour l'espace d'administration (administrateurs seulement). */
 function statsVisites_(u, jours) {
   exigerAdmin_(u);

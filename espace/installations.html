@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Installations</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="espace.css?v=20261104a">
+<style>
+  .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .chiffres .carte { padding: 16px 18px; }
+  .chiffres b { display: block; font-size: 28px; line-height: 1.1; }
+  .chiffres span { color: var(--encre-2); font-size: 14px; }
+  .options { display: flex; gap: 16px; align-items: center; margin: 0 0 16px; color: var(--encre-2); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.pays td { font-weight: 700; padding-top: 14px; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--trait, #ccc); }
+  td.code { color: var(--encre-2); font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="haut"></div>
+<main>
+  <div class="conteneur">
+    <div class="tete">
+      <div class="surtitre">Statistiques</div>
+      <h1>Installations Crosswind</h1>
+      <p class="chapeau">Cadran et appli Crosswind METAR, depuis le lancement public du 26 novembre 2026. Ville = aéroport le plus proche de la montre (ou son aéroport réglé). « Actif 24 h » : montre vue dans les dernières 24 heures, sans compter celles installées dans les dernières 24 heures.</p>
+    </div>
+    <label class="options"><input type="checkbox" id="sans-lu"> Sans Luxembourg (mes montres et mes tests)</label>
+    <p class="message erreur" id="err" role="alert" hidden></p>
+    <div id="contenu"><div class="carte avis">Chargement…</div></div>
+  </div>
+</main>
+<div id="bas"></div>
+<script src="config.js"></script>
+<script src="espace.js?v=20261201a"></script>
+<script src="page-installations.js?v=1"></script>
+</body>
+</html>
