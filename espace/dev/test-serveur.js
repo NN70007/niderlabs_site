@@ -278,6 +278,42 @@ console.log('Aviator METAR : montres');
       wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '260', lv: '1p' });
       ok(wk.k && !wk.k.logo, 'club : logo déjà reçu → pas renvoyé');
       { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if (r[0] === 'clubMontre000001') r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
+      // Crosswind Tactical (T…) : indicatif, équipe, heure H, point de ralliement
+      {
+        const W = (id, k) => av.get({ a: 'w', id, k, v: 'T0.1.0', r: '0', sw: '454' });
+        const sess = (w) => av.post({ action: 'aviator.ouvrir', code: w.c }).jeton;
+        let w1 = W('tacChef000000001', 'cleTacChef0000000001');
+        ok(w1.ok && w1.t && w1.t.i === '' && !w1.t.e, 'tactical : montre neuve, sans indicatif ni équipe');
+        const j1 = sess(w1);
+        ok(av.post({ action: 'tac.etat', jeton: ok1.jeton }).code === 'code', 'tactical : code d\'un autre cadran refusé');
+        ok(av.post({ action: 'tac.indic', jeton: j1, indic: '<b>' }).code === 'donnees', 'tactical : indicatif invalide refusé');
+        ok(av.post({ action: 'tac.indic', jeton: j1, indic: 'nider 1' }).indic === 'NIDER 1', 'tactical : indicatif enregistré en majuscules');
+        let e1 = av.post({ action: 'tac.creer', jeton: j1, nom: 'Alpha' });
+        ok(e1.ok && e1.equipe && /^[A-Z2-9]{6}$/.test(e1.equipe.code) && e1.equipe.chef && e1.equipe.membres.length === 1, 'tactical : équipe créée, chef = créateur');
+        const code = e1.equipe.code;
+        const w2 = W('tacEquipier00001', 'cleTacEquipier000001'), j2 = sess(w2);
+        av.post({ action: 'tac.indic', jeton: j2, indic: 'HAWK' });
+        ok(av.post({ action: 'tac.rejoindre', jeton: j2, code: 'ZZZZZZ' }).code === 'equipe', 'tactical : code d\'équipe inconnu refusé');
+        let e2 = av.post({ action: 'tac.rejoindre', jeton: j2, code: code.slice(0, 3).toLowerCase() + '-' + code.slice(3) });
+        ok(e2.ok && e2.equipe.code === code && !e2.equipe.chef && e2.equipe.membres.length === 2, 'tactical : équipier rejoint (code avec tiret, minuscules)');
+        ok(av.post({ action: 'tac.maj', jeton: j2, op: 'X' }).code === 'chef', 'tactical : seul le chef change l\'opération');
+        const H = Date.now() + 3 * 3600000 + 12345;
+        e1 = av.post({ action: 'tac.maj', jeton: j1, op: 'night nav', h: H, rp: { lat: 49.61234567, lon: 6.1298, nom: 'rp1' } });
+        ok(e1.ok && e1.equipe.op === 'NIGHT NAV' && e1.equipe.h === Math.round(H / 60000) * 60000 && e1.equipe.rp.lat === 49.61235 && e1.equipe.rp.nom === 'RP1', 'tactical : heure H (à la minute) et RP enregistrés');
+        ok(av.post({ action: 'tac.maj', jeton: j1, rp: { lat: 86, lon: 0 } }).code === 'donnees', 'tactical : RP hors zone MGRS refusé');
+        ok(av.post({ action: 'tac.maj', jeton: j1, h: Date.now() + 400 * 86400000 }).code === 'donnees', 'tactical : heure H trop lointaine refusée');
+        ok(e1.equipe.membres.every((x) => !x.recu), 'tactical : personne n\'a encore reçu la dernière version');
+        const t2 = W('tacEquipier00001', 'cleTacEquipier000001').t;
+        ok(t2.i === 'HAWK' && t2.e.c === code && t2.e.o === 'NIGHT NAV' && t2.e.h === Math.round(H / 60000) * 60 && t2.e.la === 49.61235 && t2.e.rn === 'RP1' && t2.e.ch === 0 && t2.e.mb === 2, 'tactical : la montre de l\'équipier reçoit H et RP');
+        ok(JSON.stringify(t2).length < 200, 'tactical : réponse courte pour la montre');
+        e1 = av.post({ action: 'tac.etat', jeton: j1 });
+        ok(e1.equipe.membres.filter((x) => x.recu).length === 1 && e1.equipe.membres.find((x) => x.indic === 'HAWK').recu, 'tactical : le chef voit qui a reçu');
+        ok(av.post({ action: 'tac.quitter', jeton: j1 }).equipe === null, 'tactical : le chef quitte l\'équipe');
+        e2 = av.post({ action: 'tac.etat', jeton: j2 });
+        ok(e2.equipe.chef && e2.equipe.membres.length === 1, 'tactical : le dernier équipier devient chef');
+        av.post({ action: 'tac.quitter', jeton: j2 });
+        ok(!av.sheets.Equipes.data.slice(1).some((r) => r[0] === code), 'tactical : équipe vide effacée (avec son RP)');
+      }
       av.get({ a: 'w', id: 'procheNouveau0001', k: 'cleProcheNouveau0123', v: '1.0.7', r: '0', t: '1', i: 'ELLX', n: 'LFSB', m: '<script>', fw: '1;2', e: 'x', p: '1' });
       ok(ligne('procheNouveau0001').Diag === 'p=1', 'diagnostic : valeurs inattendues ignorées');
       // Montre non réglée qui perd sa position : son dernier aéroport le plus proche lui est renvoyé comme aéroport 1

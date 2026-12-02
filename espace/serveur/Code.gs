@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-12-01-installs',
+  VERSION: '2026-12-02-tactical',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -51,7 +51,9 @@ var CONFIG = {
 var ONGLETS = {
   Acces: ['Email', 'Nom', 'Admin', 'Actualites', 'Actif', 'Note'],
   Journal: ['Date', 'Qui', 'Action', 'Detail'],
-  Montres: ['Id', 'Cle', 'Statut', 'Reglages', 'Rev', 'Version', 'Cree', 'Vu', 'Accepte', 'Carte', 'Pro', 'Vols', 'Compte', 'Tactile', 'Proche', 'Diag', 'Club'],
+  Montres: ['Id', 'Cle', 'Statut', 'Reglages', 'Rev', 'Version', 'Cree', 'Vu', 'Accepte', 'Carte', 'Pro', 'Vols', 'Compte', 'Tactile', 'Proche', 'Diag', 'Club', 'Equipe', 'Indic'],
+  // Crosswind Tactical : équipes (heure H et point de ralliement partagés, saisis sur la page par le chef d'équipe)
+  Equipes: ['Code', 'Nom', 'Chef', 'Op', 'H', 'RpLat', 'RpLon', 'RpNom', 'Rev', 'Cree', 'Maj'],
   Aeroports: ['Icao', 'Lat', 'Lon', 'Nom', 'Maj'],
   // Boarding : comptes du site public (adresse e-mail seule)
   Comptes: ['Id', 'Email', 'Cree', 'Vu', 'Vols'],
@@ -157,6 +159,13 @@ function route_(req) {
   if (a === 'aviator.etat') return aviatorEtat_(req.jeton);
   if (a === 'club.liste') return { ok: true, clubs: Object.keys(CLUBS).map(function (k) { return { id: k, nom: CLUBS[k].nom, ville: CLUBS[k].ville }; }) };
   if (a === 'club.choisir') return clubChoisir_(req.jeton, req.club);
+  // Crosswind Tactical (bêta) : indicatif, équipe, heure H et point de ralliement
+  if (a === 'tac.etat') return tacEtat_(req.jeton);
+  if (a === 'tac.indic') return tacIndic_(req.jeton, req.indic);
+  if (a === 'tac.creer') return tacCreer_(req.jeton, req.nom);
+  if (a === 'tac.rejoindre') return tacRejoindre_(req.jeton, req.code);
+  if (a === 'tac.quitter') return tacQuitter_(req.jeton);
+  if (a === 'tac.maj') return tacMaj_(req.jeton, req.op, req.h, req.rp);
   if (a === 'aviator.carte') return aviatorCarte_();
   if (a === 'aviator.aeroport') return aviatorAeroport_(req.icao);
   if (a === 'avis') return avis_(req);
@@ -740,6 +749,8 @@ function montreAppel_(p) {
     }
     return out;
   }
+  // Cadran Crosswind Tactical (version « T… ») : indicatif et équipe (heure H, point de ralliement)
+  if (/^T/.test(ver)) { try { out.t = tacMontre_(m); } catch (e) { console.error(e && e.stack || e); } return out; }
   // Cadran Boarding (version « B… ») : vols suivis, prêts à afficher
   if (/^B/.test(ver)) { try { out.b = boardingMontre_(m); } catch (e) { console.error(e && e.stack || e); } return out; }
   // Décalage horaire du jour (heure d'été comprise) des aérodromes de la montre : repère « L » sur le cadran
@@ -747,6 +758,146 @@ function montreAppel_(p) {
     var liste = icaosDe_(m).concat(String(p.i || '').toUpperCase().split(',').filter(function (x) { return /^[A-Z0-9]{4}$/.test(x); }).slice(0, 6));
     out.tz = tzDecalages_(liste);
   } catch (e) { console.error(e && e.stack || e); }
+  return out;
+}
+
+/* ======================= Crosswind Tactical (versions « T… », bêta) =======================
+   Indicatif de la montre et équipe. Le chef d'équipe crée l'équipe sur la page (watch.gokyo.lu/tactical) avec le code de
+   sa montre, puis partage le code d'équipe (6 caractères). Chaque équipier ouvre la page avec le code de SA montre et
+   rejoint l'équipe. Le chef fixe l'heure H (opération) et le point de ralliement (RP) ; chaque montre les reçoit à son
+   prochain appel (toutes les 5 min, via le téléphone). La montre calcule elle-même direction et distance jusqu'au RP :
+   sa position n'est jamais envoyée. Le serveur ne garde que ce que le chef a saisi. */
+var TAC = { ALPHA: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_MEMBRES: 30, CREATIONS_HEURE: 30 };
+function tacEquipe_(code) { return code ? lire_('Equipes').filter(function (e) { return e.Code === code; })[0] || null : null; }
+function tacCodeNorm_(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function tacMembres_(code) { return lire_('Montres').filter(function (m) { return m.Equipe === code; }); }
+function tacMontreSeule_(jeton) {
+  var m = montreDuJeton_(jeton);
+  if (!/^T/.test(String(m.Version || ''))) throw refus_('This code is not from a Crosswind Tactical watch face.', 'code');
+  return m;
+}
+function tacEtat_(jeton) {
+  var m = tacMontreSeule_(jeton), e = tacEquipe_(m.Equipe), out = { ok: true, indic: m.Indic || '', equipe: null };
+  if (e) {
+    var cache = CacheService.getScriptCache(), rev = Number(e.Rev) || 0;
+    out.equipe = {
+      code: e.Code, nom: e.Nom, chef: e.Chef === m.Id, op: e.Op || '', h: e.H ? Number(e.H) : null,
+      rp: e.RpLat !== '' && e.RpLat != null ? { lat: Number(e.RpLat), lon: Number(e.RpLon), nom: e.RpNom || '' } : null, rev: rev,
+      membres: tacMembres_(e.Code).map(function (x) {
+        var vu = Number(cache.get('vu:' + x.Id) || x.Vu || 0), recu = Number(cache.get('trecu:' + x.Id) || -1);
+        return { indic: x.Indic || '—', moi: x.Id === m.Id, chef: x.Id === e.Chef, recu: recu >= rev, vuMin: vu ? Math.round((Date.now() - vu) / 60000) : null };
+      })
+    };
+  }
+  return out;
+}
+function tacIndic_(jeton, indic) {
+  var m = tacMontreSeule_(jeton);
+  indic = String(indic || '').toUpperCase().trim().replace(/\s+/g, ' ');
+  if (!/^[A-Z0-9][A-Z0-9 -]{0,11}$/.test(indic)) throw refus_('Callsign: 1 to 12 letters or digits.', 'donnees');
+  verrou_(function () { majLigne_('Montres', function (r) { return r.Id === m.Id; }, { Indic: indic }); });
+  if (m.Equipe) tacToucher_(m.Equipe);
+  return tacEtat_(jeton);
+}
+// Révision de l'équipe +1 : chaque montre sait qu'il y a du nouveau (indicatifs, heure H, RP)
+function tacToucher_(code, champs) {
+  verrou_(function () {
+    var e = tacEquipe_(code); if (!e) return;
+    majLigne_('Equipes', function (r) { return r.Code === code; }, Object.assign({ Rev: String((Number(e.Rev) || 0) + 1), Maj: String(Date.now()) }, champs || {}));
+  });
+}
+function tacCreer_(jeton, nom) {
+  var m = tacMontreSeule_(jeton);
+  nom = String(nom || '').toUpperCase().trim().replace(/\s+/g, ' ');
+  if (!/^[A-Z0-9][A-Z0-9 -]{0,15}$/.test(nom)) throw refus_('Team name: 1 to 16 letters or digits.', 'donnees');
+  var cache = CacheService.getScriptCache(), h = 'tcre:' + Math.floor(Date.now() / 3600000), n = Number(cache.get(h) || 0);
+  if (n >= TAC.CREATIONS_HEURE) throw refus_('Too many new teams right now. Please try again later.', 'limite');
+  cache.put(h, String(n + 1), 7200);
+  var code = '', i = 0;
+  do {
+    var u = Utilities.getUuid().replace(/-/g, ''); code = '';
+    for (var j = 0; j < 6; j++) code += TAC.ALPHA.charAt(parseInt(u.substr(j * 2, 2), 16) % TAC.ALPHA.length);
+    i++;
+  } while (tacEquipe_(code) && i < 10);
+  var now = String(Date.now());
+  verrou_(function () {
+    ajouter_('Equipes', { Code: code, Nom: nom, Chef: m.Id, Op: '', H: '', RpLat: '', RpLon: '', RpNom: '', Rev: '1', Cree: now, Maj: now });
+    majLigne_('Montres', function (r) { return r.Id === m.Id; }, { Equipe: code });
+  });
+  if (m.Equipe) tacToucher_(m.Equipe);
+  return tacEtat_(jeton);
+}
+function tacRejoindre_(jeton, code) {
+  var m = tacMontreSeule_(jeton);
+  code = tacCodeNorm_(code);
+  var cache = CacheService.getScriptCache(), minute = 'ttry:' + Math.floor(Date.now() / 60000), n = Number(cache.get(minute) || 0);
+  if (n >= CONFIG.MONTRE_ESSAIS_PAR_MINUTE) throw refus_('Too many attempts. Please wait a minute and try again.', 'limite');
+  cache.put(minute, String(n + 1), 120);
+  var e = code.length === 6 ? tacEquipe_(code) : null;
+  if (!e) throw refus_('Unknown team code. Ask your team leader for the 6-character code.', 'equipe');
+  if (m.Equipe === code) return tacEtat_(jeton);
+  if (tacMembres_(code).length >= TAC.MAX_MEMBRES) throw refus_('This team is full (' + TAC.MAX_MEMBRES + ' watches).', 'equipe');
+  var ancien = m.Equipe;
+  verrou_(function () { majLigne_('Montres', function (r) { return r.Id === m.Id; }, { Equipe: code }); });
+  tacToucher_(code);
+  if (ancien) tacToucher_(ancien);
+  return tacEtat_(jeton);
+}
+function tacQuitter_(jeton) {
+  var m = tacMontreSeule_(jeton), code = m.Equipe;
+  if (!code) return tacEtat_(jeton);
+  verrou_(function () { majLigne_('Montres', function (r) { return r.Id === m.Id; }, { Equipe: '' }); });
+  var e = tacEquipe_(code);
+  if (e) {
+    var reste = tacMembres_(code);
+    if (!reste.length) {
+      // plus personne : l'équipe (et son point de ralliement) est effacée
+      verrou_(function () { supprimerLignes_('Equipes', function (r) { return r.Code === code; }); });
+    } else if (e.Chef === m.Id) tacToucher_(code, { Chef: reste[0].Id });
+    else tacToucher_(code);
+  }
+  return tacEtat_(jeton);
+}
+function tacMaj_(jeton, op, h, rp) {
+  var m = tacMontreSeule_(jeton), e = tacEquipe_(m.Equipe);
+  if (!e) throw refus_('Join or create a team first.', 'equipe');
+  if (e.Chef !== m.Id) throw refus_('Only the team leader can change the operation.', 'chef');
+  var ch = {};
+  if (op !== undefined) {
+    op = String(op || '').toUpperCase().trim().replace(/\s+/g, ' ');
+    if (op && !/^[A-Z0-9][A-Z0-9 -]{0,15}$/.test(op)) throw refus_('Operation name: up to 16 letters or digits.', 'donnees');
+    ch.Op = op;
+  }
+  if (h !== undefined) {
+    if (h === null || h === '') ch.H = '';
+    else {
+      h = Number(h);
+      if (!isFinite(h) || h < Date.now() - 7 * 86400000 || h > Date.now() + 366 * 86400000) throw refus_('H-hour must be within the next 12 months.', 'donnees');
+      ch.H = String(Math.round(h / 60000) * 60000);
+    }
+  }
+  if (rp !== undefined) {
+    if (rp === null) { ch.RpLat = ''; ch.RpLon = ''; ch.RpNom = ''; }
+    else {
+      var la = Number(rp && rp.lat), lo = Number(rp && rp.lon), nm = String(rp && rp.nom || 'RP').toUpperCase().trim();
+      if (!isFinite(la) || !isFinite(lo) || la < -80 || la > 84 || lo < -180 || lo > 180) throw refus_('Rally point outside the MGRS area (80°S to 84°N).', 'donnees');
+      if (!/^[A-Z0-9][A-Z0-9 -]{0,9}$/.test(nm)) throw refus_('Rally point name: up to 10 letters or digits.', 'donnees');
+      ch.RpLat = String(Math.round(la * 1e5) / 1e5); ch.RpLon = String(Math.round(lo * 1e5) / 1e5); ch.RpNom = nm;
+    }
+  }
+  tacToucher_(e.Code, ch);
+  return tacEtat_(jeton);
+}
+// Réponse à la montre (petite : tient dans la mémoire de la tâche de fond des fenix 6)
+function tacMontre_(m) {
+  var out = { i: m.Indic || '' }, e = tacEquipe_(m.Equipe);
+  if (e) {
+    var membres = tacMembres_(e.Code);
+    out.e = { c: e.Code, n: e.Nom, o: e.Op || '', ch: e.Chef === m.Id ? 1 : 0, rv: Number(e.Rev) || 0, mb: membres.length };
+    if (e.H) out.e.h = Math.round(Number(e.H) / 1000);
+    if (e.RpLat !== '' && e.RpLat != null) { out.e.la = Number(e.RpLat); out.e.lo = Number(e.RpLon); out.e.rn = e.RpNom || 'RP'; }
+    try { CacheService.getScriptCache().put('trecu:' + m.Id, String(out.e.rv), 21600); } catch (x) { /* suivi facultatif */ }
+  }
   return out;
 }
 
