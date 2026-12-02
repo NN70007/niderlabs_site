@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-12-02-tactical',
+  VERSION: '2026-12-02-tactical2',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -1496,7 +1496,7 @@ function classeur_(creerSiAbsent) {
 function feuille_(nom) {
   var ss = classeur_(false), sh = ss.getSheetByName(nom);
   // Onglets ajoutés après l'installation (Aviator METAR) : créés au premier besoin, sans relancer « installer »
-  if (!sh && (nom === 'Montres' || nom === 'Aeroports' || nom === 'Comptes' || nom === 'Avis' || nom === 'Messages' || nom === 'Visites' || nom === 'Provenances')) {
+  if (!sh && (nom === 'Montres' || nom === 'Aeroports' || nom === 'Comptes' || nom === 'Avis' || nom === 'Messages' || nom === 'Visites' || nom === 'Provenances' || nom === 'Equipes')) {
     sh = ss.insertSheet(nom);
     sh.getRange(1, 1, 1, ONGLETS[nom].length).setValues([ONGLETS[nom]]);
     sh.setFrozenRows(1);
