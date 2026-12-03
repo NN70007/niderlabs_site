@@ -278,6 +278,14 @@ console.log('Aviator METAR : montres');
       wk = av.get({ a: 'w', id: 'clubMontre000001', k: 'cleClubMontre0123456', v: 'K0.1.0', r: '0', sw: '260', lv: '1p' });
       ok(wk.k && !wk.k.logo, 'club : logo déjà reçu → pas renvoyé');
       { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if (r[0] === 'clubMontre000001') r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
+      // Appli A1.0.5 : aéroport le plus proche (« n ») et diagnostic enregistrés
+      {
+        av.get({ a: 'w', id: 'appliProche00001', k: 'cleAppliProche000001', v: 'A1.0.5', r: '0', n: 'kmzj', m: '006-B3291-00', fw: '29.2', p: '1', nc: '200', ns: '3' });
+        const d = av.sheets.Montres.data, h = d[0], r = d.find((x) => x[0] === 'appliProche00001');
+        ok(r && r[h.indexOf('Proche')] === 'KMZJ' && /m=006-B3291-00;fw=29.2;p=1;nc=200;ns=3/.test(r[h.indexOf('Diag')]), 'appli A1.0.5 : aéroport le plus proche et diagnostic enregistrés');
+        av.get({ a: 'w', id: 'appliAncienne001', k: 'cleAppliAncienne0001', v: 'A1.0.4', r: '0', n: 'KMZJ' });
+        ok(d.find((x) => x[0] === 'appliAncienne001')[h.indexOf('Proche')] === 'KMZJ', 'appli : « n » accepté dès qu\'il est envoyé');
+      }
       // Crosswind Tactical (T…) : indicatif, équipe, heure H, point de ralliement
       {
         const W = (id, k) => av.get({ a: 'w', id, k, v: 'T0.1.0', r: '0', sw: '454' });

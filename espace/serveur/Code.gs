@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-12-02-tactical2',
+  VERSION: '2026-12-03-appli-proche',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -673,6 +673,8 @@ function montreAppel_(p) {
     if (/^[A-Z0-9]{4}$/.test(String(p.n || '').toUpperCase())) proche = String(p.n).toUpperCase();
     else if (listeI.length >= 4 && listeI.slice(0, 3).join(',') === DEFAUTS_PAQUET.join(',')) proche = listeI[3];
   }
+  // Appli A1.0.5+ : elle envoie aussi son aéroport le plus proche (« n ») et le même diagnostic
+  else if (/^A[1-9]\d*\./.test(ver) && /^[A-Z0-9]{4}$/.test(String(p.n || '').toUpperCase())) proche = String(p.n).toUpperCase();
   var cache = CacheService.getScriptCache();
   var m = verrou_(function () {
     var row = montre_(id), now = String(Date.now());
