@@ -24,7 +24,7 @@
 
 /* ======================= Réglages ======================= */
 var CONFIG = {
-  VERSION: '2026-12-03-appli-proche',
+  VERSION: '2026-12-04-carte-stations',
   // Adresses qui reçoivent tous les droits au premier lancement de « installer ».
   ADMINS_INITIAUX: ['jb@niedercorn.com'],
   NOM_ADMIN_INITIAL: 'Jean-Baptiste Niedercorn',
@@ -1228,14 +1228,20 @@ function aeroportsConnus_(liste) {
   lire_('Aeroports').forEach(function (r) { connus[r.Icao] = r; });
   var manquants = liste.filter(function (x, i) { return x && !connus[x] && liste.indexOf(x) === i; });
   if (!manquants.length) return connus;
-  var res = UrlFetchApp.fetch('https://aviationweather.gov/api/data/airport?ids=' + manquants.join(',') + '&format=json', { muteHttpExceptions: true, headers: { 'User-Agent': 'NiderLabs-Aviator/1.0' } });
-  if (res.getResponseCode() !== 200) return connus;
-  var data = JSON.parse(res.getContentText() || '[]');
-  data.forEach(function (a) {
-    var ic = String(a.icaoId || a.id || '').toUpperCase();
-    if (!ic || connus[ic] || !isFinite(a.lat) || !isFinite(a.lon)) return;
-    var o = { Icao: ic, Lat: String(a.lat), Lon: String(a.lon), Nom: texte_(a.name, 80), Maj: String(Date.now()) };
-    ajouter_('Aeroports', o); connus[ic] = o;
+  // Base des aéroports d'abord ; à défaut, base des stations météo (petits terrains absents de la première : YMMB, LFPT…)
+  ['airport', 'stationinfo'].forEach(function (base) {
+    var reste = manquants.filter(function (x) { return !connus[x]; });
+    if (!reste.length) return;
+    var res = UrlFetchApp.fetch('https://aviationweather.gov/api/data/' + base + '?ids=' + reste.join(',') + '&format=json', { muteHttpExceptions: true, headers: { 'User-Agent': 'NiderLabs-Aviator/1.0' } });
+    if (res.getResponseCode() !== 200) return;
+    var data; try { data = JSON.parse(res.getContentText() || '[]'); } catch (e) { return; }
+    if (!Array.isArray(data)) return;
+    data.forEach(function (a) {
+      var ic = String(a.icaoId || a.id || '').toUpperCase();
+      if (!ic || connus[ic] || reste.indexOf(ic) < 0 || !isFinite(a.lat) || !isFinite(a.lon)) return;
+      var o = { Icao: ic, Lat: String(a.lat), Lon: String(a.lon), Nom: texte_(a.name || a.site, 80), Maj: String(Date.now()) };
+      ajouter_('Aeroports', o); connus[ic] = o;
+    });
   });
   return connus;
 }

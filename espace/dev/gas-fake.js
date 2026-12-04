@@ -210,6 +210,12 @@ function charger(opts) {
           const out = ids.filter((i) => AP[i]).map((i) => ({ icaoId: i, lat: AP[i][0], lon: AP[i][1], name: AP[i][2], runways: i === 'ELLX' ? [{ id: '06/24' }] : [{ id: '07/25' }, { id: '15/33' }] }));
           return { getResponseCode: () => 200, getContentText: () => JSON.stringify(out) };
         }
+        if (url.startsWith('https://aviationweather.gov/api/data/stationinfo')) {
+          const ST = { YMMB: [-37.98, 145.096, 'Moorabbin Arpt'] };
+          const ids = decodeURIComponent(url.split('ids=')[1].split('&')[0]).split(',');
+          const out = ids.filter((i) => ST[i]).map((i) => ({ icaoId: i, lat: ST[i][0], lon: ST[i][1], site: ST[i][2], country: 'AU' }));
+          return out.length ? { getResponseCode: () => 200, getContentText: () => JSON.stringify(out) } : { getResponseCode: () => 204, getContentText: () => '' };
+        }
         if (url.startsWith('https://niderlabs.com/boarding/push.php')) {
           pushAppels.push({ url, body: o.payload ? JSON.parse(o.payload) : null });
           if (/a=gen/.test(url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ pub: 'B' + 'x'.repeat(86), priv: '-----BEGIN EC PRIVATE KEY-----\nTEST\n-----END EC PRIVATE KEY-----\n' }) };

@@ -6,7 +6,7 @@
   if (!S.user.admin) { location.replace("./"); return; }
   E.enTete({ actif: "installations" }); E.piedDePage();
 
-  var donnees = null, aeroports = {};
+  var donnees = null, aeroports = {}, prefixes = {};
   var nomPays = (function () {
     try { var dn = new Intl.DisplayNames(["fr"], { type: "region" }); return function (c) { try { return dn.of(c) || c; } catch (e) { return c; } }; }
     catch (e) { return function (c) { return c; }; }
@@ -22,7 +22,7 @@
     var sem = debutSemaine(now), mois = debutMois(now);
     var lignes = [];
     donnees.montres.forEach(function (m) {
-      var a = m[0] ? aeroports[m[0]] : null, pays = a ? a[1] : "", ville = a ? a[0] : "";
+      var a = m[0] ? aeroports[m[0]] : null, pays = a ? a[1] : (m[0] ? (prefixes[m[0].slice(0, 2)] || "") : ""), ville = a ? a[0] : "Lieu inconnu";
       if (sansLu && pays === "LU") return;
       lignes.push({ code: m[0], produit: m[1], cree: m[2], vu: m[3], pays: pays, ville: ville });
     });
@@ -69,7 +69,13 @@
     E.api("stats.installations", {}),
     fetch("../aviator/airports.json").then(function (r) { return r.json(); }).catch(function () { return []; })
   ]).then(function (res) {
-    (res[1] || []).forEach(function (a) { aeroports[a[0]] = [a[2], a[3]]; });
+    // Pays le plus fréquent pour chaque préfixe OACI à deux lettres : sert aux terrains absents de la liste (ex. GMMC → Maroc)
+    var compte = {};
+    (res[1] || []).forEach(function (a) {
+      aeroports[a[0]] = [a[2], a[3]];
+      var p = a[0].slice(0, 2), c = compte[p] || (compte[p] = {}); c[a[3]] = (c[a[3]] || 0) + 1;
+    });
+    Object.keys(compte).forEach(function (p) { var c = compte[p]; prefixes[p] = Object.keys(c).sort(function (x, y) { return c[y] - c[x]; })[0]; });
     donnees = res[0];
     afficher();
   }).catch(function (e) { $("#err").textContent = e.message || "Erreur."; $("#err").hidden = false; });

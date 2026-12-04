@@ -347,11 +347,13 @@ console.log('Aviator METAR : montres');
       // Correction unique des « LSGS » enregistrés à tort
       av.get({ a: 'w', id: 'procheFaux00000001', k: 'cleProcheFaux0123456', v: '1.0.4', r: '0', t: '1', i: 'ELLX' });
       { const d = av.sheets.Montres.data, h = d[0], r = d.find((x) => x[0] === 'procheFaux00000001'); r[h.indexOf('Proche')] = 'LSGS'; }
+      av.get({ a: 'w', id: 'montreAUS00000001', k: 'cleMontreAUS0000001', v: '1.0.9', r: '0', t: '1', i: 'ELLX', n: 'YMMB', p: '1' });
       delete av.props.PROCHE_RAZ_1; delete av.cache.carte;
       const c = av.post({ action: 'aviator.carte' });
       ok(!ligne('procheFaux00000001').Proche && ligne(IDp).Proche === 'KJFK', 'LSGS enregistré à tort effacé, vrai plus proche gardé');
       ok(c.ok && c.points.some((x) => x.icao === 'KJFK'), 'la montre non réglée apparaît sur la carte avec son vrai aéroport');
-      { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if ([IDp, 'procheNouveau0001', 'procheFaux00000001'].includes(r[0])) r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
+      ok(c.points.some((x) => x.icao === 'YMMB' && x.lat < -37 && x.nom === 'Moorabbin Arpt'), 'carte : petit terrain absent de la base des aéroports placé grâce à la base des stations');
+      { const d = av.sheets.Montres.data, h = d[0]; d.forEach((r) => { if ([IDp, 'procheNouveau0001', 'procheFaux00000001', 'montreAUS00000001'].includes(r[0])) r[h.indexOf('Carte')] = 'non'; }); delete av.cache.carte; }
       av.get({ a: 'w', id: 'appliProche000001', k: 'cleAppliProche01234', v: 'A1.0.3', r: '0', i: 'ELLX,KMDT' });
       ok(!ligne('appliProche000001').Proche, 'appli : rien retenu');
     }
