@@ -10,7 +10,8 @@
   }
   var nav=((navigator.languages&&navigator.languages[0])||navigator.language||'en').slice(0,2).toLowerCase();
   setLang(store('nl-lang')||nav,false);
-  document.querySelectorAll('.lang button').forEach(function(b){b.addEventListener('click',function(){setLang(b.dataset.lang,true)})});
+  document.querySelectorAll('.lang button').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();var l=b.dataset.lang;if(l===html.lang){var o=LANGS.filter(function(x){return x!==l});if(o.length)l=o[0]}setLang(l,true)})});
+  document.querySelectorAll('.lang').forEach(function(g){g.addEventListener('click',function(){var o=LANGS.filter(function(x){return x!==html.lang});if(o.length)setLang(o[0],true)})});
 
   var head=document.querySelector('header');
   if(head){
