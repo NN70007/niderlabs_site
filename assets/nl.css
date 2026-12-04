@@ -9,7 +9,7 @@
 :root{--bg:#F8F9FB;--white:#FFFFFF;--ink:#0B1F33;--text:#33475B;--soft:#5E6F80;--navy:#0C447C;--blue:#378ADD;--sky:#8DB8E6;--line:#E2E7ED;--ok:#1F7A55;
   --serif:Newsreader,Georgia,serif;--sans:Schibsted,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
 html,body{overflow-x:clip}
 body{font-family:var(--sans);font-size:17px;line-height:1.6;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
 a{color:var(--navy);text-decoration-thickness:1px;text-underline-offset:3px}

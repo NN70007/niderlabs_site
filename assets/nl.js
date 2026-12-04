@@ -18,6 +18,7 @@
     window.addEventListener('scroll',function(){head.classList.toggle('scrolled',window.scrollY>8)},{passive:true});
     var mb=head.querySelector('.menu-btn');
     if(mb)mb.addEventListener('click',function(){var o=head.classList.toggle('open');mb.setAttribute('aria-expanded',o)});
+    head.querySelectorAll('nav a').forEach(function(a){a.addEventListener('click',function(){head.classList.remove('open');if(mb)mb.setAttribute('aria-expanded','false')})});
   }
   var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var IO='IntersectionObserver' in window;
