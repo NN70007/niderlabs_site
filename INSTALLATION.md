@@ -1,13 +1,13 @@
 # Installation — une fois par site (environ 20 minutes)
 
-Ce socle sert tel quel à plusieurs sites (niderlabs.com, nidervoice.com…). Ce qui change d'un site à l'autre :
+Ce socle sert tel quel à plusieurs sites (niderlabs.com et un second site). Ce qui change d'un site à l'autre :
 
-| Où | niderlabs.com | nidervoice.com |
+| Où | niderlabs.com | second site |
 |---|---|---|
-| `site.json` (dépôt) | `{"nom":"NiderLabs","domaine":"niderlabs.com","langue":"fr"}` | `{"nom":"NiderVoice","domaine":"nidervoice.com","langue":"fr"}` |
-| Dépôt GitHub | `NN70007/niderlabs_site` | `NN70007/nidervoice_site` |
-| Feuille Google | « NiderLabs – Base (privée) » | « NiderVoice – Base (privée) » |
-| `espace/config.js` | URL /exec du script de NiderLabs | URL /exec du script de NiderVoice |
+| `site.json` (dépôt) | `{"nom":"NiderLabs","domaine":"niderlabs.com","langue":"fr"}` | `{"nom":"Second site","domaine":"exemple.com","langue":"fr"}` |
+| Dépôt GitHub | `NN70007/niderlabs_site` | `NN70007/second_site` |
+| Feuille Google | « NiderLabs – Base (privée) » | « Second site – Base (privée) » |
+| `espace/config.js` | URL /exec du script de NiderLabs | URL /exec du script du second site |
 
 Chaque site a **sa propre feuille et son propre script** : les accès de l'un ne donnent rien sur l'autre.
 
@@ -169,7 +169,7 @@ Le serveur local répond aux appels de l'espace avec `Code.gs` simulé ; les pub
 Toute modification de `espace/serveur/` envoyée sur `main` lance la procédure GitHub « Serveur Apps Script » : tests, envoi du code dans Apps Script (clasp), nouvelle version, et passage du déploiement existant sur cette version (même adresse `/exec`). Si un test échoue, rien n'est publié.
 
 - Identifiants du script et du déploiement : écrits dans `.github/workflows/serveur-apps-script.yml` (ce ne sont pas des secrets).
-- Clé : secret GitHub `CLASPRC_JSON` (compte jb@niedercorn.com, la même clé pour niderlabs_site et nidervoice_site).
+- Clé : secret GitHub `CLASPRC_JSON` (compte jb@niedercorn.com, la même clé pour niderlabs_site et les autres dépôts du même compte).
 
 Pour refaire la clé (après révocation, par exemple), sans rien installer :
 1. API Apps Script activée sur jb@niedercorn.com : script.google.com/home/usersettings.
